@@ -184,7 +184,7 @@ export default function GhostFrame() {
   const frame = frames[index];
   const full = frames.length >= 18;
   const draw = useCallback<Draw>(
-    (c, w, h, t) =>
+    (c, w, h, t, captions) =>
       render(
         c,
         w,
@@ -195,6 +195,7 @@ export default function GhostFrame() {
         mode,
         labels,
         smooth,
+        captions,
       ),
     [frames, index, mode, seconds, labels, smooth],
   );

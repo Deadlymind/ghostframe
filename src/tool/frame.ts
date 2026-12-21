@@ -339,6 +339,16 @@ function dissolve(
   c.restore();
 }
 
+export function wipeCaptions() {
+  const lang = locale();
+  return {
+    before: t("Before").toLocaleUpperCase(lang),
+    after: t("After").toLocaleUpperCase(lang),
+    direction: rtl() ? "rtl" : "ltr",
+  } as const;
+}
+export type WipeCaptions = ReturnType<typeof wipeCaptions>;
+
 export function render(
   c: C,
   w: number,
@@ -349,6 +359,7 @@ export function render(
   mode: Mode,
   labels: boolean,
   smooth: boolean,
+  captions?: WipeCaptions,
 ) {
   if (frames.length === 1) return paint(c, w, h, frames[0]);
   const unit = Math.min(w, h);
@@ -379,6 +390,7 @@ export function render(
     c.fillRect(w * p - unit * 0.002, 0, unit * 0.004, h);
   }
   if (labels) {
+    const { before, after, direction } = captions ?? wipeCaptions();
     function label(x: number, text: string) {
       c.fillStyle = "#07101eba";
       c.beginPath();
@@ -392,18 +404,13 @@ export function render(
       c.fill();
       c.fillStyle = "#fff";
       c.font = `bold ${unit * 0.022}px "Loadout Script", Arial, sans-serif`;
-      c.direction = rtl() ? "rtl" : "ltr";
+      c.direction = direction;
       c.textAlign = "center";
       c.textBaseline = "middle";
-      c.fillText(
-        text.toLocaleUpperCase(locale()),
-        x,
-        h - unit * 0.068,
-        unit * 0.158,
-      );
+      c.fillText(text, x, h - unit * 0.068, unit * 0.158);
     }
-    if (w * p > unit * 0.225) label(unit * 0.13, t("Before"));
-    if ((1 - p) * w > unit * 0.225) label(w - unit * 0.13, t("After"));
+    if (w * p > unit * 0.225) label(unit * 0.13, before);
+    if ((1 - p) * w > unit * 0.225) label(w - unit * 0.13, after);
   }
 }
 

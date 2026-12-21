@@ -16,6 +16,7 @@ import {
   Square,
   Download,
 } from "lucide-react";
+import { type WipeCaptions, wipeCaptions } from "./frame";
 import {
   capturePNG,
   clamp,
@@ -33,8 +34,12 @@ export type Draw = (
   w: number,
   h: number,
   time: number,
-  running: boolean,
+  captions?: WipeCaptions,
 ) => void;
+type Playback =
+  | { mode: "ready" | "playing"; captions?: never }
+  | { mode: "exporting"; captions: WipeCaptions };
+
 export function Formats({
   value,
   set,
@@ -208,7 +213,7 @@ export function Studio({
   );
   const ref = useRef<HTMLCanvasElement>(null);
   const stop = useRef<((abort?: boolean) => void) | null>(null);
-  const [mode, setMode] = useState<"ready" | "playing" | "exporting">("ready");
+  const [{ mode, captions }, setPlayback] = useState<Playback>({ mode: "ready" });
   const [time, setTime] = useState(0);
   const exporting = mode === "exporting";
   const { w, h } = dimensions(format, size);
@@ -223,13 +228,13 @@ export function Studio({
     exporting ? "Cancel export" : mode === "ready" ? "Play" : "Pause",
   );
 
-  // Repaint translated captions even when paused, without restarting a recording.
+  // The preview follows the live locale. A recording keeps its starting captions.
   useEffect(() => {
     const c = ref.current!.getContext("2d")!;
     function paint() {
       c.save();
       try {
-        draw(c, w, h, displayTime, mode !== "ready");
+        draw(c, w, h, displayTime, captions);
       } finally {
         c.restore();
       }
@@ -238,7 +243,7 @@ export function Studio({
     if (lang === "en" || mode !== "ready") return;
     document.fonts?.addEventListener("loadingdone", paint);
     return () => document.fonts?.removeEventListener("loadingdone", paint);
-  }, [draw, w, h, displayTime, mode, lang]);
+  }, [draw, w, h, displayTime, captions, mode, lang]);
   useEffect(() => {
     const cancel = () => {
       if (document.hidden && stop.current) {
@@ -293,12 +298,15 @@ export function Studio({
       cancelAnimationFrame(frame);
       if (rec && rec.state !== "inactive") rec.stop();
       else cleanup();
-      setMode("ready");
+      setPlayback({ mode: "ready" });
     }
     stop.current = done;
     try {
       const canvas = ref.current!;
-      setMode(record ? "exporting" : "playing");
+      const session: Playback = record
+        ? { mode: "exporting", captions: wipeCaptions() }
+        : { mode: "playing" };
+      setPlayback(session);
       setTime(startAt);
       if (record) {
         const mime = recordingFormat(Boolean(audio));
@@ -359,7 +367,7 @@ export function Studio({
       const c = canvas.getContext("2d")!;
       c.save();
       try {
-        draw(c, w, h, startAt, true);
+        draw(c, w, h, startAt, session.captions);
       } finally {
         c.restore();
       }
