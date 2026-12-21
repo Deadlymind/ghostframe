@@ -304,6 +304,40 @@ export function layer(c: C, w: number, h: number, frame: Frame) {
   c.restore();
 }
 
+function paint(c: C, w: number, h: number, frame: Frame) {
+  c.fillStyle = "#111219";
+  c.fillRect(0, 0, w, h);
+  layer(c, w, h, frame);
+}
+
+// Composite the whole frame, including its matte, at one opacity. Reuse the
+// scratch canvas during playback instead of allocating a new one every tick.
+const buffers = new WeakMap<C, HTMLCanvasElement>();
+function dissolve(
+  c: C,
+  w: number,
+  h: number,
+  from: Frame,
+  to: Frame,
+  p: number,
+) {
+  if (p >= 1) return paint(c, w, h, to);
+  paint(c, w, h, from);
+  if (p <= 0 || from === to) return;
+  let buffer = buffers.get(c);
+  if (!buffer) {
+    buffer = document.createElement("canvas");
+    buffers.set(c, buffer);
+  }
+  if (buffer.width !== w) buffer.width = w;
+  if (buffer.height !== h) buffer.height = h;
+  paint(buffer.getContext("2d")!, w, h, to);
+  c.save();
+  c.globalAlpha = p;
+  c.drawImage(buffer, 0, 0);
+  c.restore();
+}
+
 export function render(
   c: C,
   w: number,
@@ -315,19 +349,14 @@ export function render(
   labels: boolean,
   smooth: boolean,
 ) {
-  c.fillStyle = "#111219";
-  c.fillRect(0, 0, w, h);
+  if (frames.length === 1) return paint(c, w, h, frames[0]);
   const unit = Math.min(w, h);
   if (mode === "Time-lapse") {
     const { first, next, blend } = phase(p, frames.length);
     if (smooth) {
-      layer(c, w, h, frames[first]);
-      c.save();
-      c.globalAlpha = blend;
-      layer(c, w, h, frames[next]);
-      c.restore();
+      dissolve(c, w, h, frames[first], frames[next], blend);
     } else
-      layer(
+      paint(
         c,
         w,
         h,
@@ -335,39 +364,38 @@ export function render(
       );
     return;
   }
-  const target = frames[index || Math.min(1, frames.length - 1)];
-  layer(c, w, h, target);
+  const target = frames[index || 1];
+  if (mode === "Fade") return dissolve(c, w, h, target, frames[0], p);
+  paint(c, w, h, target);
   c.save();
-  if (mode === "Wipe") {
-    c.beginPath();
-    c.rect(0, 0, p * w, h);
-    c.clip();
-  } else c.globalAlpha = p;
-  layer(c, w, h, frames[0]);
+  c.beginPath();
+  c.rect(0, 0, p * w, h);
+  c.clip();
+  paint(c, w, h, frames[0]);
   c.restore();
-  if (mode === "Wipe" && frames.length > 1) {
+  if (p > 0 && p < 1) {
     c.fillStyle = "white";
     c.fillRect(w * p - unit * 0.002, 0, unit * 0.004, h);
-    if (labels) {
-      function label(x: number, t: string) {
-        c.fillStyle = "#07101eba";
-        c.beginPath();
-        c.roundRect(
-          x - unit * 0.09,
-          h - unit * 0.098,
-          unit * 0.18,
-          unit * 0.06,
-          unit * 0.015,
-        );
-        c.fill();
-        c.fillStyle = "#fff";
-        c.font = "bold " + unit * 0.022 + "px Arial";
-        c.textAlign = "center";
-        c.fillText(t, x, h - unit * 0.06);
-      }
-      if (w * p > unit * 0.225) label(unit * 0.13, "BEFORE");
-      if ((1 - p) * w > unit * 0.225) label(w - unit * 0.13, "AFTER");
+  }
+  if (labels) {
+    function label(x: number, t: string) {
+      c.fillStyle = "#07101eba";
+      c.beginPath();
+      c.roundRect(
+        x - unit * 0.09,
+        h - unit * 0.098,
+        unit * 0.18,
+        unit * 0.06,
+        unit * 0.015,
+      );
+      c.fill();
+      c.fillStyle = "#fff";
+      c.font = "bold " + unit * 0.022 + "px Arial";
+      c.textAlign = "center";
+      c.fillText(t, x, h - unit * 0.06);
     }
+    if (w * p > unit * 0.225) label(unit * 0.13, "BEFORE");
+    if ((1 - p) * w > unit * 0.225) label(w - unit * 0.13, "AFTER");
   }
 }
 
@@ -382,18 +410,31 @@ export function interactive(
   canvas.height = h;
   const c = canvas.getContext("2d")!;
   function snapshot(f: Frame) {
-    c.fillStyle = "#101214";
-    c.fillRect(0, 0, w, h);
-    layer(c, w, h, f);
-    return canvas.toDataURL("image/jpeg", 0.94);
+    paint(c, w, h, f);
+    const url = canvas.toDataURL("image/jpeg", 0.94);
+    if (!/^data:image\/(jpeg|png);base64,.+/.test(url))
+      throw Error("Could not capture the image.");
+    return url;
   }
-  return (
-    '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Before &amp; after</title><style>body{margin:0;display:grid;place-items:center;min-height:100svh;background:#13141a;color:white;font:16px system-ui}main{width:min(94vw,' +
-    (w / h) * 76 +
-    'vh)}section{position:relative}img{display:block;width:100%}#overlay{position:absolute;inset:0;clip-path:inset(0 50% 0 0)}label{display:flex;align-items:center;gap:1em;margin:1em 0}input{flex:1;min-width:0}</style><main><section><img alt="After" src="' +
-    snapshot(frames[index || 1]) +
-    '"><img id="overlay" alt="Before" src="' +
-    snapshot(frames[0]) +
-    '"></section><label>After<input aria-label="Before and after split" type="range" min="0" max="100" value="50" oninput="document.getElementById(\'overlay\').style.clipPath=\'inset(0 \'+(100-this.value)+\'% 0 0)\'">Before</label></main></html>'
-  );
+  return `<!doctype html><html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Before &amp; after</title>
+<style>
+body{margin:0;display:grid;place-items:center;min-height:100svh;background:#13141a;color:white;font:16px system-ui}
+main{width:min(94vw,${(w / h) * 80}vh)}
+section{position:relative;--split:50%;overflow:hidden;border-radius:10px}
+img{display:block;width:100%}
+#overlay{position:absolute;inset:0;clip-path:inset(0 calc(100% - var(--split)) 0 0)}
+section:after{content:"";position:absolute;inset:0 auto 0 var(--split);width:2px;background:white;pointer-events:none}
+span{position:absolute;left:var(--split);top:50%;transform:translate(-50%,-50%);padding:7px;border-radius:50%;background:white;color:#13141a;font-size:22px;line-height:1;box-shadow:0 1px 8px #0007;z-index:1;pointer-events:none}
+input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:ew-resize;touch-action:none}
+section:focus-within{outline:3px solid white;outline-offset:4px}
+p{display:flex;justify-content:space-between}
+</style><main><section>
+<img alt="After" src="${snapshot(frames[index || 1])}">
+<img id="overlay" alt="Before" src="${snapshot(frames[0])}">
+<span aria-hidden="true">↔</span>
+<input aria-label="Before and after split" type="range" min="0" max="100" value="50"
+oninput="this.parentElement.style.setProperty('--split',this.value+'%')">
+</section><p><b>Before</b><b>After</b></p></main></html>`;
 }

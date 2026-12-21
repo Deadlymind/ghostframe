@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import {
   Camera,
   Clapperboard,
@@ -7,7 +7,15 @@ import {
   Square,
   Download,
 } from "lucide-react";
-import { clamp, download, timecode, message } from "./media";
+import {
+  capturePNG,
+  clamp,
+  dimensions,
+  download,
+  type Format,
+  timecode,
+  message,
+} from "./media";
 
 export type Ctx = CanvasRenderingContext2D;
 export type Draw = (
@@ -17,7 +25,6 @@ export type Draw = (
   time: number,
   running: boolean,
 ) => void;
-export type Format = "16:9" | "1:1" | "9:16" | "4:5";
 export function Formats({
   value,
   set,
@@ -57,8 +64,9 @@ export function Slider({
   unit?: string;
   onChange: (value: number) => void;
 }) {
+  const id = useId();
   return (
-    <label className="cut-slider">
+    <label className="cut-slider" htmlFor={id}>
       <span>
         {label}{" "}
         <output>
@@ -67,6 +75,9 @@ export function Slider({
         </output>
       </span>
       <input
+        id={id}
+        aria-label={label}
+        aria-valuetext={value + unit}
         type="range"
         value={value}
         min={min}
@@ -93,12 +104,16 @@ type Props = {
   audio?: AudioBuffer | null;
   audioStart?: number;
   audioLoop?: boolean;
-  error?: string;
+  error: string;
+  setError: (value: string) => void;
+  size: number;
+  setSize: (size: number) => void;
+  cameraPending: boolean;
   seek?: { time: number };
   waiting?: boolean;
   beforePreview?: ReactNode;
   overlay?: ReactNode;
-  drag?: (x: number, y: number, dx: number, dy: number) => void;
+  drag: (dx: number, dy: number) => void;
 };
 
 function recordingFormat(hasSound: boolean) {
@@ -135,7 +150,11 @@ export function Studio({
   audio,
   audioStart = 0,
   audioLoop = false,
-  error,
+  error: fault,
+  setError: setFault,
+  size,
+  setSize,
+  cameraPending,
   seek,
   waiting,
   beforePreview,
@@ -146,12 +165,13 @@ export function Studio({
   const stop = useRef<((abort?: boolean) => void) | null>(null);
   const [mode, setMode] = useState<"ready" | "playing" | "exporting">("ready");
   const [time, setTime] = useState(0);
-  const [fault, setFault] = useState("");
-  const [size, setSize] = useState(720);
   const exporting = mode === "exporting";
-  const [x, y] = format.split(":").map(Number);
-  const w = x > y ? (size * 16) / 9 : size;
-  const h = x > y ? size : Math.round((size * y) / x / 2) * 2;
+  const { w, h } = dimensions(format, size);
+  const movable = !exporting && !waiting;
+  const pointer = useRef<{ id: number; x: number; y: number } | null>(null);
+  function endDrag(e: React.PointerEvent<HTMLCanvasElement>) {
+    if (pointer.current?.id === e.pointerId) pointer.current = null;
+  }
   const displayTime = clamp(time, 0, duration);
 
   useEffect(() => {
@@ -175,7 +195,7 @@ export function Studio({
       document.removeEventListener("visibilitychange", cancel);
       stop.current?.(true);
     };
-  }, [duration, seek, audio, audioStart, format, draw]);
+  }, [duration, seek, audio, audioStart, format, draw, waiting, cameraPending, setFault]);
   useEffect(() => {
     if (!seek) return;
     const frame = requestAnimationFrame(() => setTime(seek.time));
@@ -294,11 +314,14 @@ export function Studio({
     }
   }
 
-  function image() {
-    ref.current?.toBlob((blob) => {
-      if (blob) download(blob, name + ".png");
-      else setFault("Could not capture the image.");
-    }, "image/png");
+  async function image() {
+    setFault("");
+    try {
+      const blob = await capturePNG(ref.current!);
+      if (ref.current) download(blob, name + ".png");
+    } catch {
+      setFault("Could not capture the image.");
+    }
   }
 
   return (
@@ -312,10 +335,10 @@ export function Studio({
           {actions}
         </fieldset>
       </div>
-      {(fault || error) && (
+      {fault && (
         <div className="cut-error" role="alert">
-          {fault || error}
-          <button type="button" onClick={() => setFault("")} hidden={!fault}>
+          {fault}
+          <button type="button" onClick={() => setFault("")}>
             Dismiss
           </button>
         </div>
@@ -365,28 +388,57 @@ export function Studio({
                   width={w}
                   height={h}
                   aria-label={name + " video preview"}
+                  aria-describedby="gf-alignment"
+                  tabIndex={movable ? 0 : -1}
+                  onKeyDown={(e) => {
+                    if (!movable || e.altKey || e.ctrlKey || e.metaKey) return;
+                    const step = e.shiftKey ? 1 : 0.1;
+                    const dx =
+                      e.key === "ArrowLeft"
+                        ? -step
+                        : e.key === "ArrowRight"
+                          ? step
+                          : 0;
+                    const dy =
+                      e.key === "ArrowUp"
+                        ? -step
+                        : e.key === "ArrowDown"
+                          ? step
+                          : 0;
+                    if (dx || dy) {
+                      e.preventDefault();
+                      drag(dx, dy);
+                    }
+                  }}
                   style={{
-                    touchAction: drag ? "none" : "auto",
-                    cursor: drag ? "move" : "default",
+                    touchAction: movable ? "none" : "auto",
+                    cursor: movable ? "move" : "default",
                   }}
                   onPointerDown={(e) => {
-                    if (drag && !exporting)
-                      e.currentTarget.setPointerCapture(e.pointerId);
+                    if (!movable || e.button !== 0 || !e.isPrimary) return;
+                    e.currentTarget.setPointerCapture(e.pointerId);
+                    pointer.current = {
+                      id: e.pointerId,
+                      x: e.clientX,
+                      y: e.clientY,
+                    };
                   }}
+                  onPointerCancel={endDrag}
+                  onPointerUp={endDrag}
+                  onLostPointerCapture={endDrag}
                   onPointerMove={(e) => {
-                    if (
-                      !drag ||
-                      exporting ||
-                      !e.currentTarget.hasPointerCapture(e.pointerId)
-                    )
-                      return;
+                    const last = pointer.current;
+                    if (!movable || last?.id !== e.pointerId) return;
                     const r = e.currentTarget.getBoundingClientRect();
-                    drag(
-                      (e.clientX - r.left) / r.width,
-                      (e.clientY - r.top) / r.height,
-                      e.movementX / r.width,
-                      e.movementY / r.height,
-                    );
+                    if (!r.width || !r.height) return;
+                    // Keep sub-step movement for slow drags and scaled touch screens.
+                    const dx =
+                      Math.round(((e.clientX - last.x) * 1000) / r.width) / 10;
+                    const dy =
+                      Math.round(((e.clientY - last.y) * 1000) / r.height) / 10;
+                    last.x += (dx * r.width) / 100;
+                    last.y += (dy * r.height) / 100;
+                    if (dx || dy) drag(dx, dy);
                   }}
                 />
                 {overlay}
@@ -396,7 +448,7 @@ export function Studio({
               <button
                 type="button"
                 className="cut-icon cut-play"
-                disabled={waiting}
+                disabled={waiting || cameraPending}
                 title={
                   exporting
                     ? "Cancel export"
@@ -439,7 +491,7 @@ export function Studio({
               <button
                 type="button"
                 className="cut-action cut-save"
-                disabled={waiting || mode === "playing"}
+                disabled={waiting || cameraPending || mode === "playing"}
                 onClick={() => void run(true)}
               >
                 {exporting ? (

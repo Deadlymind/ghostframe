@@ -1,5 +1,6 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { localized } from "../app/language";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
   ArrowRight,
@@ -10,8 +11,8 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { Studio, Formats, Slider, type Format } from "./Studio";
-import { clamp, download, message } from "./media";
+import { type Draw, Studio, Formats, Slider } from "./Studio";
+import { clamp, dimensions, download, type Format, message } from "./media";
 import {
   fresh,
   interactive,
@@ -55,10 +56,14 @@ function CameraPanel({
   format: Format;
 }) {
   const video = useRef<HTMLVideoElement>(null);
+  const close = useRef<HTMLButtonElement>(null);
   const overlay = useRef<HTMLCanvasElement>(null);
   const [opacity, setOpacity] = useState(42);
   const [ready, setReady] = useState(false);
-  const [width, height] = format.split(":").map((v) => Number(v) * 100);
+  const { w: width, h: height } = dimensions(format, 720);
+  useEffect(() => {
+    close.current?.focus();
+  }, []);
   useEffect(() => {
     if (reference)
       layer(overlay.current!.getContext("2d")!, width, height, reference);
@@ -90,6 +95,7 @@ function CameraPanel({
             {reference ? "Align with first frame" : "Capture your first frame"}
           </strong>
           <button
+            ref={close}
             type="button"
             className="cut-icon"
             onClick={onExit}
@@ -145,9 +151,13 @@ function CameraPanel({
 
 export default function GhostFrame() {
   const file = useRef<HTMLInputElement>(null);
+  const strip = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const request = useRef<{ stream?: MediaStream } | null>(null);
   const [frames, setFrames] = useState<Frame[]>(demo);
   const [index, setIndex] = useState(2);
   const [format, setFormat] = useState<Format>("16:9");
+  const [size, setSize] = useState(720);
   const [mode, setMode] = useState<Mode>("Wipe");
   const [labels, setLabels] = useState(true);
   const [smooth, setSmooth] = useState(true);
@@ -155,21 +165,64 @@ export default function GhostFrame() {
   const [error, setError] = useState("");
   const [reading, setReading] = useState(false);
   const [seek, setSeek] = useState(midpoint);
-  const [camera, setCamera] = useState<MediaStream | null>(null);
+  const [camera, setCamera] = useState<MediaStream | "pending" | null>(null);
+  const live = camera && camera !== "pending" ? camera : null;
   const sample = frames[0].sample !== undefined;
   const frame = frames[index];
   const full = frames.length >= 18;
+  const draw = useCallback<Draw>(
+    (c, w, h, t) =>
+      render(
+        c,
+        w,
+        h,
+        frames,
+        index,
+        mode === "Time-lapse" ? t / seconds : 1 - t / seconds,
+        mode,
+        labels,
+        smooth,
+      ),
+    [frames, index, mode, seconds, labels, smooth],
+  );
+  const release = useCallback(() => {
+    const stream = request.current?.stream;
+    request.current = null;
+    stream?.getTracks().forEach((track) => track.stop());
+  }, []);
+  const closeCamera = useCallback(() => {
+    release();
+    setCamera(null);
+  }, [release]);
+  useEffect(() => release, [release]);
   useEffect(() => {
     if (!camera) return;
     function close(e: KeyboardEvent) {
-      if (e.key === "Escape") setCamera(null);
+      if (e.key === "Escape") closeCamera();
     }
     document.addEventListener("keydown", close);
+    const button = trigger.current;
+    const tracks = live?.getVideoTracks();
+    for (const track of tracks || [])
+      track.addEventListener("ended", closeCamera);
     return () => {
       document.removeEventListener("keydown", close);
-      camera.getTracks().forEach((t) => t.stop());
+      for (const track of tracks || [])
+        track.removeEventListener("ended", closeCamera);
+      if (live) button?.focus({ preventScroll: true });
     };
-  }, [camera]);
+  }, [camera, live, closeCamera]);
+  useEffect(() => {
+    const container = strip.current;
+    const item = container?.children[index];
+    if (!container || !item) return;
+    const bounds = container.getBoundingClientRect();
+    const selected = item.getBoundingClientRect();
+    if (selected.left < bounds.left + 4)
+      container.scrollLeft += selected.left - bounds.left - 4;
+    else if (selected.right > bounds.right - 4)
+      container.scrollLeft += selected.right - bounds.right + 4;
+  }, [index, frames.length]);
   async function open() {
     setError("");
     if (!navigator.mediaDevices?.getUserMedia) {
@@ -178,19 +231,26 @@ export default function GhostFrame() {
       );
       return;
     }
-    setReading(true);
+    const ticket: { stream?: MediaStream } = {};
+    request.current = ticket;
+    setCamera("pending");
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
         video: { facingMode: "environment", width: { ideal: 1920 } },
         audio: false,
       });
+      if (request.current !== ticket) {
+        stream.getTracks().forEach((track) => track.stop());
+        return;
+      }
+      ticket.stream = stream;
       setCamera(stream);
     } catch {
+      if (request.current !== ticket) return;
+      closeCamera();
       setError(
         "Camera unavailable. Allow camera access in your browser or import photos instead.",
       );
-    } finally {
-      setReading(false);
     }
   }
   function choose(i: number, list = frames, view = mode, len = seconds) {
@@ -209,9 +269,9 @@ export default function GhostFrame() {
     choose(list.length - 1, list, "Wipe");
   }
   function update(data: Partial<Frame>) {
-    const list = frames.slice();
-    list[index] = { ...frame, ...data };
-    setFrames(list);
+    setFrames((list) =>
+      list.map((item, i) => (i === index ? { ...item, ...data } : item)),
+    );
   }
   function move(by: number) {
     const list = frames.slice();
@@ -220,8 +280,9 @@ export default function GhostFrame() {
     choose(index + by, list);
   }
   function reset() {
-    if (!sample && !window.confirm("Replace your photos with the sample?"))
+    if (!sample && !window.confirm(localized("Replace your photos with the sample?")))
       return;
+    closeCamera();
     choose(2, demo, "Wipe", 4);
     setSeconds(4);
     setFormat("16:9");
@@ -231,6 +292,7 @@ export default function GhostFrame() {
   }
   async function load(files: File[]) {
     if (!files.length) return;
+    closeCamera();
     if ((sample ? 0 : frames.length) + files.length > 18) {
       setError("Keep the sequence to 18 photos or fewer.");
       return;
@@ -253,9 +315,10 @@ export default function GhostFrame() {
     }
   }
   function exportHTML() {
-    const [x, y] = format.split(":").map(Number);
+    setError("");
+    const { w, h } = dimensions(format, size);
     try {
-      const html = interactive(frames, index, x * 108, y * 108);
+      const html = interactive(frames, index, w, h);
       download(new Blob([html], { type: "text/html" }), "comparison.html");
     } catch (e) {
       setError(message(e));
@@ -264,10 +327,10 @@ export default function GhostFrame() {
   const round = (v: number) => Math.round(clamp(v, -75, 75) * 10) / 10;
   return (
     <>
-      {camera && (
+      {live && (
         <div className="ghostframe cut-studio">
           <CameraPanel
-            stream={camera}
+            stream={live}
             reference={sample ? undefined : frames[0]}
             format={format}
             onSave={(source) => {
@@ -278,13 +341,13 @@ export default function GhostFrame() {
                   name: "Camera " + (sample ? 1 : frames.length + 1),
                 },
               ]);
-              setCamera(null);
+              closeCamera();
             }}
-            onExit={() => setCamera(null)}
+            onExit={closeCamera}
           />
         </div>
       )}
-      <div inert={Boolean(camera)}>
+      <div inert={Boolean(live)}>
         <Studio
           slug="ghostframe"
           title="Before & after studio"
@@ -302,24 +365,19 @@ export default function GhostFrame() {
           seek={seek}
           waiting={reading}
           error={error}
-          draw={(c, w, h, t) =>
-            render(
-              c,
-              w,
-              h,
-              frames,
-              index,
-              mode === "Time-lapse" ? t / seconds : 1 - t / seconds,
-              mode,
-              labels,
-              smooth,
+          setError={setError}
+          size={size}
+          setSize={setSize}
+          cameraPending={camera === "pending"}
+          draw={draw}
+          drag={(dx, dy) =>
+            setFrames((list) =>
+              list.map((item, i) =>
+                i === index
+                  ? { ...item, x: round(item.x + dx), y: round(item.y + dy) }
+                  : item,
+              ),
             )
-          }
-          drag={(_x, _y, dx, dy) =>
-            update({
-              x: round(frame.x + dx * 100),
-              y: round(frame.y + dy * 100),
-            })
           }
           actions={
             <>
@@ -344,13 +402,14 @@ export default function GhostFrame() {
                 <RotateCcw size={15} />
               </button>
               <button
+                ref={trigger}
                 type="button"
                 className="cut-action"
                 disabled={full}
-                onClick={() => void open()}
+                onClick={camera === "pending" ? closeCamera : open}
               >
                 <Camera size={16} />
-                Camera
+                {camera === "pending" ? "Cancel" : "Camera"}
               </button>
               <button
                 type="button"
@@ -369,7 +428,7 @@ export default function GhostFrame() {
                 Photo strip{" "}
                 <span className="cut-mono">{frames.length} / 18</span>
               </h2>
-              <div className="cut-films">
+              <div className="cut-films" ref={strip}>
                 {frames.map((item, i) => (
                   <button
                     type="button"
@@ -490,9 +549,11 @@ export default function GhostFrame() {
                     <RotateCcw size={15} />
                   </button>
                 </h2>
-                <p className="cut-small">
+                <p className="cut-small" id="gf-alignment">
                   Drag the canvas to position the selected photo. Use Fade at
                   the midpoint for a translucent overlay.
+                  <br />
+                  <kbd>← ↑ ↓ →</kbd> 0.1% · <kbd>Shift + ← ↑ ↓ →</kbd> 1%
                 </p>
                 <Slider
                   label="Zoom"
