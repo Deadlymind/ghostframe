@@ -1,4 +1,13 @@
-import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { t } from "@/i18n";
+import { useLocale } from "@/use-locale";
+import {
+  type ReactNode,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   Camera,
   Clapperboard,
@@ -13,8 +22,9 @@ import {
   dimensions,
   download,
   type Format,
-  timecode,
+  MediaError,
   message,
+  timeFormatter,
 } from "./media";
 
 export type Ctx = CanvasRenderingContext2D;
@@ -65,19 +75,38 @@ export function Slider({
   onChange: (value: number) => void;
 }) {
   const id = useId();
+  const lang = useLocale();
+  const [display, spoken] = useMemo(() => {
+    if (unit === "s" || unit === "°") {
+      const name = unit === "s" ? "second" : "degree";
+      const format = (unitDisplay: "narrow" | "short" | "long") =>
+        new Intl.NumberFormat(lang, { style: "unit", unit: name, unitDisplay })
+          .format(value);
+      return [
+        format(unit === "s" && lang !== "en" ? "short" : "narrow"),
+        format("long"),
+      ];
+    }
+    const text =
+      unit === "%"
+        ? new Intl.NumberFormat(lang, {
+            style: "percent",
+            maximumFractionDigits: 1,
+          }).format(value / 100)
+        : value.toLocaleString(lang) + unit;
+    return [text, text];
+  }, [lang, unit, value]);
   return (
     <label className="cut-slider" htmlFor={id}>
       <span>
         {label}{" "}
-        <output>
-          {value}
-          {unit}
-        </output>
+        <output translate="no">{display}</output>
       </span>
       <input
         id={id}
-        aria-label={label}
-        aria-valuetext={value + unit}
+        translate="no"
+        aria-label={t(label)}
+        aria-valuetext={spoken}
         type="range"
         value={value}
         min={min}
@@ -161,6 +190,22 @@ export function Studio({
   overlay,
   drag,
 }: Props) {
+  const lang = useLocale();
+  const timecode = useMemo(() => timeFormatter(lang), [lang]);
+  const percent = useMemo(
+    () => new Intl.NumberFormat(lang, { style: "percent" }),
+    [lang],
+  );
+  const spokenTime = useMemo(
+    () =>
+      new Intl.NumberFormat(lang, {
+        style: "unit",
+        unit: "second",
+        unitDisplay: "long",
+        maximumFractionDigits: 1,
+      }),
+    [lang],
+  );
   const ref = useRef<HTMLCanvasElement>(null);
   const stop = useRef<((abort?: boolean) => void) | null>(null);
   const [mode, setMode] = useState<"ready" | "playing" | "exporting">("ready");
@@ -173,16 +218,27 @@ export function Studio({
     if (pointer.current?.id === e.pointerId) pointer.current = null;
   }
   const displayTime = clamp(time, 0, duration);
+  const progress = Math.floor((100 * displayTime) / duration);
+  const playAction = t(
+    exporting ? "Cancel export" : mode === "ready" ? "Play" : "Pause",
+  );
 
+  // Repaint translated captions even when paused, without restarting a recording.
   useEffect(() => {
     const c = ref.current!.getContext("2d")!;
-    c.save();
-    try {
-      draw(c, w, h, displayTime, mode !== "ready");
-    } finally {
-      c.restore();
+    function paint() {
+      c.save();
+      try {
+        draw(c, w, h, displayTime, mode !== "ready");
+      } finally {
+        c.restore();
+      }
     }
-  }, [draw, w, h, displayTime, mode]);
+    paint();
+    if (lang === "en" || mode !== "ready") return;
+    document.fonts?.addEventListener("loadingdone", paint);
+    return () => document.fonts?.removeEventListener("loadingdone", paint);
+  }, [draw, w, h, displayTime, mode, lang]);
   useEffect(() => {
     const cancel = () => {
       if (document.hidden && stop.current) {
@@ -195,7 +251,17 @@ export function Studio({
       document.removeEventListener("visibilitychange", cancel);
       stop.current?.(true);
     };
-  }, [duration, seek, audio, audioStart, format, draw, waiting, cameraPending, setFault]);
+  }, [
+    duration,
+    seek,
+    audio,
+    audioStart,
+    format,
+    draw,
+    waiting,
+    cameraPending,
+    setFault,
+  ]);
   useEffect(() => {
     if (!seek) return;
     const frame = requestAnimationFrame(() => setTime(seek.time));
@@ -237,7 +303,7 @@ export function Studio({
       if (record) {
         const mime = recordingFormat(Boolean(audio));
         if (!mime || !canvas.captureStream)
-          throw Error(
+          throw new MediaError(
             "Video export needs canvas recording. Try a current Chrome, Edge, Firefox or Safari browser.",
           );
         stream = canvas.captureStream(30);
@@ -283,7 +349,9 @@ export function Studio({
               name + (mime.includes("mp4") ? ".mp4" : ".webm"),
             );
           } catch (e) {
-            setFault(message(e));
+            setFault(
+              message(e, "Recording failed. Try 720p or another browser."),
+            );
           }
         };
         rec.start();
@@ -310,7 +378,14 @@ export function Studio({
       frame = requestAnimationFrame(tick);
     } catch (e) {
       done(true);
-      setFault(message(e));
+      setFault(
+        message(
+          e,
+          record
+            ? "Recording failed. Try 720p or another browser."
+            : "Playback failed. Try another browser.",
+        ),
+      );
     }
   }
 
@@ -337,7 +412,7 @@ export function Studio({
       </div>
       {fault && (
         <div className="cut-error" role="alert">
-          {fault}
+          <span translate="no">{t(fault)}</span>
           <button type="button" onClick={() => setFault("")}>
             Dismiss
           </button>
@@ -347,9 +422,9 @@ export function Studio({
         <section className="cut-main">
           <div className="cut-player">
             <div className="cut-bar">
-              <span className="cut-badge">
+              <span className="cut-badge" translate="no">
                 <i />
-                {exporting ? "Recording" : badge}
+                {t(exporting ? "Recording" : badge)}
               </span>
               <div className="cut-row">
                 <span className="cut-dims">
@@ -387,7 +462,8 @@ export function Studio({
                   ref={ref}
                   width={w}
                   height={h}
-                  aria-label={name + " video preview"}
+                  translate="no"
+                  aria-label={t(name + " video preview")}
                   aria-describedby="gf-alignment"
                   tabIndex={movable ? 0 : -1}
                   onKeyDown={(e) => {
@@ -444,25 +520,14 @@ export function Studio({
                 {overlay}
               </div>
             </div>
-            <div className="cut-transport">
+            <div className="cut-transport" dir="ltr">
               <button
                 type="button"
                 className="cut-icon cut-play"
                 disabled={waiting || cameraPending}
-                title={
-                  exporting
-                    ? "Cancel export"
-                    : mode === "ready"
-                      ? "Play"
-                      : "Pause"
-                }
-                aria-label={
-                  exporting
-                    ? "Cancel export"
-                    : mode === "ready"
-                      ? "Play"
-                      : "Pause"
-                }
+                translate="no"
+                title={playAction}
+                aria-label={playAction}
                 onClick={() => void run(false)}
               >
                 {exporting ? (
@@ -476,7 +541,9 @@ export function Studio({
               <span>{timecode(displayTime)}</span>
               <input
                 type="range"
-                aria-label="Seek preview"
+                translate="no"
+                aria-label={t("Seek preview")}
+                aria-valuetext={spokenTime.format(Math.floor(displayTime * 10) / 10)}
                 min={0}
                 max={duration}
                 step={0.01}
@@ -491,13 +558,16 @@ export function Studio({
               <button
                 type="button"
                 className="cut-action cut-save"
+                dir="auto"
                 disabled={waiting || cameraPending || mode === "playing"}
                 onClick={() => void run(true)}
               >
                 {exporting ? (
                   <>
                     <Square size={15} />
-                    Cancel {Math.floor((100 * displayTime) / duration)}%
+                    <span translate="no">
+                      {t("Cancel")} <bdi>{percent.format(progress / 100)}</bdi>
+                    </span>
                   </>
                 ) : (
                   <>
@@ -508,13 +578,15 @@ export function Studio({
               </button>
             </div>
           </div>
-          <p className="cut-hint" role="status">
+          <p className="cut-hint" role="status" translate="no">
             <Clapperboard size={14} />{" "}
-            {waiting
-              ? "Reading your file…"
-              : exporting
-                ? "Keep this tab visible until your video downloads."
-                : "Video records in real time as WebM or MP4, depending on your browser. The camera button saves a PNG."}
+            {t(
+              waiting
+                ? "Reading your file…"
+                : exporting
+                  ? "Keep this tab visible until your video downloads."
+                  : "Video records in real time as WebM or MP4, depending on your browser. The camera button saves a PNG.",
+            )}
           </p>
           {timeline && (
             <fieldset className="cut-timeline" disabled={exporting || waiting}>

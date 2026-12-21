@@ -1,6 +1,7 @@
 "use client";
-import { localized } from "../app/language";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { t } from "@/i18n";
+import { useLocale } from "@/use-locale";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
   ArrowRight,
@@ -91,8 +92,10 @@ function CameraPanel({
     >
       <div className="cut-player">
         <div className="cut-bar">
-          <strong>
-            {reference ? "Align with first frame" : "Capture your first frame"}
+          <strong translate="no">
+            {t(
+              reference ? "Align with first frame" : "Capture your first frame",
+            )}
           </strong>
           <button
             ref={close}
@@ -150,6 +153,16 @@ function CameraPanel({
 }
 
 export default function GhostFrame() {
+  const lang = useLocale();
+  const numbers = useMemo(() => new Intl.NumberFormat(lang), [lang]);
+  const stepPercent = useMemo(
+    () =>
+      new Intl.NumberFormat(lang, {
+        style: "percent",
+        maximumFractionDigits: 1,
+      }),
+    [lang],
+  );
   const file = useRef<HTMLInputElement>(null);
   const strip = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -222,7 +235,12 @@ export default function GhostFrame() {
       container.scrollLeft += selected.left - bounds.left - 4;
     else if (selected.right > bounds.right - 4)
       container.scrollLeft += selected.right - bounds.right + 4;
-  }, [index, frames.length]);
+  }, [index, frames.length, lang]);
+  function frameName({ name, sample }: Frame) {
+    if (typeof name !== "string")
+      return t("Camera {number}", { number: numbers.format(name.camera) });
+    return sample === undefined ? name : t(name);
+  }
   async function open() {
     setError("");
     if (!navigator.mediaDevices?.getUserMedia) {
@@ -280,7 +298,7 @@ export default function GhostFrame() {
     choose(index + by, list);
   }
   function reset() {
-    if (!sample && !window.confirm(localized("Replace your photos with the sample?")))
+    if (!sample && !window.confirm(t("Replace your photos with the sample?")))
       return;
     closeCamera();
     choose(2, demo, "Wipe", 4);
@@ -319,9 +337,12 @@ export default function GhostFrame() {
     const { w, h } = dimensions(format, size);
     try {
       const html = interactive(frames, index, w, h);
-      download(new Blob([html], { type: "text/html" }), "comparison.html");
+      download(
+        new Blob([html], { type: "text/html" }),
+        t("comparison") + ".html",
+      );
     } catch (e) {
-      setError(message(e));
+      setError(message(e, "Could not capture the image."));
     }
   }
   const round = (v: number) => Math.round(clamp(v, -75, 75) * 10) / 10;
@@ -338,7 +359,7 @@ export default function GhostFrame() {
                 {
                   ...fresh,
                   source,
-                  name: "Camera " + (sample ? 1 : frames.length + 1),
+                  name: { camera: sample ? 1 : frames.length + 1 },
                 },
               ]);
               closeCamera();
@@ -404,21 +425,23 @@ export default function GhostFrame() {
               <button
                 ref={trigger}
                 type="button"
+                translate="no"
                 className="cut-action"
                 disabled={full}
                 onClick={camera === "pending" ? closeCamera : open}
               >
                 <Camera size={16} />
-                {camera === "pending" ? "Cancel" : "Camera"}
+                {t(camera === "pending" ? "Cancel" : "Camera")}
               </button>
               <button
                 type="button"
                 className="cut-action cut-save"
+                translate="no"
                 disabled={full}
                 onClick={() => file.current?.click()}
               >
                 <Images size={16} />
-                {sample ? "Import photos" : "Add photos"}
+                {t(sample ? "Import photos" : "Add photos")}
               </button>
             </>
           }
@@ -426,23 +449,31 @@ export default function GhostFrame() {
             <>
               <h2>
                 Photo strip{" "}
-                <span className="cut-mono">{frames.length} / 18</span>
+                <span className="cut-mono" dir="ltr">
+                  {numbers.format(frames.length)} / {numbers.format(18)}
+                </span>
               </h2>
               <div className="cut-films" ref={strip}>
-                {frames.map((item, i) => (
-                  <button
-                    type="button"
-                    aria-pressed={index === i}
-                    title={item.name}
-                    onClick={() => choose(i)}
-                    key={i}
-                  >
-                    <Photo item={item} />
-                    <span>
-                      {i === 0 ? "Reference" : i + 1} · {item.name}
-                    </span>
-                  </button>
-                ))}
+                {frames.map((item, i) => {
+                  const name = frameName(item);
+                  return (
+                    <button
+                      type="button"
+                      translate="no"
+                      aria-pressed={index === i}
+                      title={name}
+                      onClick={() => choose(i)}
+                      key={i}
+                    >
+                      <Photo item={item} />
+                      <span>
+                        {i === 0 ? t("Reference") : numbers.format(i + 1)}
+                        {" · "}
+                        <bdi>{name}</bdi>
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
               <div className="cut-row">
                 <button
@@ -538,7 +569,11 @@ export default function GhostFrame() {
               </section>
               <section>
                 <h2>
-                  Align photo {index + 1}
+                  <span translate="no">
+                    {t("Align photo {number}", {
+                      number: numbers.format(index + 1),
+                    })}
+                  </span>
                   <button
                     type="button"
                     className="cut-icon"
@@ -553,7 +588,10 @@ export default function GhostFrame() {
                   Drag the canvas to position the selected photo. Use Fade at
                   the midpoint for a translucent overlay.
                   <br />
-                  <kbd>← ↑ ↓ →</kbd> 0.1% · <kbd>Shift + ← ↑ ↓ →</kbd> 1%
+                  <kbd>← ↑ ↓ →</kbd> <bdi>{stepPercent.format(0.001)}</bdi>
+                  {" · "}
+                  <kbd>{t("Shift + ← ↑ ↓ →")}</kbd>{" "}
+                  <bdi>{stepPercent.format(0.01)}</bdi>
                 </p>
                 <Slider
                   label="Zoom"

@@ -32,13 +32,17 @@ export function Preview() {
   return (
     <a className="site-preview" href="/editor/" aria-label="Open editor">
       <div className="site-stage">
-        <img
-          src="/example.jpg"
-          alt={p.headline}
-          width="1024"
-          height="620"
-          fetchPriority="high"
-        />
+        <div className="gf-example">
+          <img
+            src="/example.jpg"
+            alt={p.headline}
+            width="1360"
+            height="766"
+            fetchPriority="high"
+          />
+          <span aria-hidden="true">Before</span>
+          <span aria-hidden="true">After</span>
+        </div>
       </div>
       <div className="site-caption">
         <span translate="no">{p.name}</span>
@@ -67,11 +71,11 @@ export function Formats() {
     <dl className="site-formats">
       <div>
         <dt>Input</dt>
-        <dd>{g.input}</dd>
+        <dd dir="ltr">{g.input}</dd>
       </div>
       <div>
         <dt>Output</dt>
-        <dd>{g.output}</dd>
+        <dd dir="ltr">{g.output}</dd>
       </div>
     </dl>
   );

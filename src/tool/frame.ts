@@ -1,7 +1,8 @@
-import { clamp } from "./media";
+import { locale, rtl, t } from "../i18n";
+import { clamp, MediaError } from "./media";
 export const fresh = { x: 0, y: 0, zoom: 100, rotate: 0 };
 export type Frame = typeof fresh & {
-  name: string;
+  name: string | { camera: number };
   sample?: number;
   source?: HTMLCanvasElement;
 };
@@ -378,7 +379,7 @@ export function render(
     c.fillRect(w * p - unit * 0.002, 0, unit * 0.004, h);
   }
   if (labels) {
-    function label(x: number, t: string) {
+    function label(x: number, text: string) {
       c.fillStyle = "#07101eba";
       c.beginPath();
       c.roundRect(
@@ -390,13 +391,29 @@ export function render(
       );
       c.fill();
       c.fillStyle = "#fff";
-      c.font = "bold " + unit * 0.022 + "px Arial";
+      c.font = `bold ${unit * 0.022}px "Loadout Script", Arial, sans-serif`;
+      c.direction = rtl() ? "rtl" : "ltr";
       c.textAlign = "center";
-      c.fillText(t, x, h - unit * 0.06);
+      c.textBaseline = "middle";
+      c.fillText(
+        text.toLocaleUpperCase(locale()),
+        x,
+        h - unit * 0.068,
+        unit * 0.158,
+      );
     }
-    if (w * p > unit * 0.225) label(unit * 0.13, "BEFORE");
-    if ((1 - p) * w > unit * 0.225) label(w - unit * 0.13, "AFTER");
+    if (w * p > unit * 0.225) label(unit * 0.13, t("Before"));
+    if ((1 - p) * w > unit * 0.225) label(w - unit * 0.13, t("After"));
   }
+}
+
+function escapeHTML(text: string) {
+  return text
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;");
 }
 
 export function interactive(
@@ -412,13 +429,17 @@ export function interactive(
   function snapshot(f: Frame) {
     paint(c, w, h, f);
     const url = canvas.toDataURL("image/jpeg", 0.94);
-    if (!/^data:image\/(jpeg|png);base64,.+/.test(url))
-      throw Error("Could not capture the image.");
+    if (!/^data:image\/(jpeg|png);base64,[A-Za-z0-9+/]+=*$/.test(url))
+      throw new MediaError("Could not capture the image.");
     return url;
   }
-  return `<!doctype html><html lang="en"><meta charset="utf-8">
+  const before = escapeHTML(t("Before"));
+  const after = escapeHTML(t("After"));
+  const split = escapeHTML(t("Before and after split"));
+  // Keep the range and its captions aligned to the physical edges of the photos.
+  return `<!doctype html><html lang="${escapeHTML(locale())}" dir="${rtl() ? "rtl" : "ltr"}"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Before &amp; after</title>
+<title>${escapeHTML(t("Before & after"))}</title>
 <style>
 body{margin:0;display:grid;place-items:center;min-height:100svh;background:#13141a;color:white;font:16px system-ui}
 main{width:min(94vw,${(w / h) * 80}vh)}
@@ -431,10 +452,10 @@ input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor
 section:focus-within{outline:3px solid white;outline-offset:4px}
 p{display:flex;justify-content:space-between}
 </style><main><section>
-<img alt="After" src="${snapshot(frames[index || 1])}">
-<img id="overlay" alt="Before" src="${snapshot(frames[0])}">
+<img alt="${after}" src="${snapshot(frames[index || 1])}">
+<img id="overlay" alt="${before}" src="${snapshot(frames[0])}">
 <span aria-hidden="true">↔</span>
-<input aria-label="Before and after split" type="range" min="0" max="100" value="50"
+<input dir="ltr" aria-label="${split}" type="range" min="0" max="100" value="50"
 oninput="this.parentElement.style.setProperty('--split',this.value+'%')">
-</section><p><b>Before</b><b>After</b></p></main></html>`;
+</section><p dir="ltr"><b dir="auto">${before}</b><b dir="auto">${after}</b></p></main></html>`;
 }

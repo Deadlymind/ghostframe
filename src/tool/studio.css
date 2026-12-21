@@ -209,6 +209,13 @@ html.dark .cut-studio {
   background: var(--accent);
   box-shadow: 0 0 0 3px var(--wash);
 }
+.cut-studio .cut-badge:is(:lang(ar), :lang(ur), :lang(bn), :lang(hi)) {
+  letter-spacing: normal;
+  line-height: 1.6;
+}
+[dir="rtl"] .cut-studio .cut-timeline .cut-icon svg {
+  transform: scaleX(-1);
+}
 .cut-studio .cut-dims,
 .cut-studio .cut-transport > span {
   color: var(--muted);

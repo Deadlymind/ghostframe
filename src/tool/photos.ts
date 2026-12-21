@@ -1,8 +1,10 @@
+import { MediaError } from "./media";
+
 export async function loadImage(file: File) {
   if (!/^image\/(png|jpeg|webp|avif|gif)$/.test(file.type))
-    throw Error("Choose PNG, JPEG, WebP, AVIF or GIF images.");
+    throw new MediaError("Choose PNG, JPEG, WebP, AVIF or GIF images.");
   if (file.size > 35 * 1024 * 1024)
-    throw Error("Images must be smaller than 35 MB.");
+    throw new MediaError("Images must be smaller than 35 MB.");
   const url = URL.createObjectURL(file);
   try {
     const img = new Image();
