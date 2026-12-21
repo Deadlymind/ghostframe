@@ -1,0 +1,34 @@
+.ghostframe .gf-camera {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: #05060cb8;
+  padding: 16px;
+  z-index: 100;
+}
+.ghostframe .gf-camera .cut-player {
+  width: min(100%, 800px);
+  max-height: 95svh;
+  overflow: auto;
+}
+.ghostframe .gf-live {
+  position: relative;
+  overflow: hidden;
+  margin: auto;
+  background: #101219;
+}
+.ghostframe .gf-live video,
+.ghostframe .gf-live canvas {
+  width: 100%;
+  height: 100%;
+  position: absolute;
+  object-fit: cover;
+  inset: 0;
+}
+.ghostframe .gf-camera .cut-bar {
+  flex-wrap: wrap;
+}
+.ghostframe .gf-camera .cut-slider {
+  flex: 1;
+}

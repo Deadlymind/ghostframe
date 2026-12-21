@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://ghostframe.deadlymind.com/sitemap.xml
