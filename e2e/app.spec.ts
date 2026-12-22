@@ -198,9 +198,26 @@ test.describe("the editor", () => {
     await page.mouse.move(to.x + 20, to.y + 30, { steps: 10 });
     await page.mouse.up();
     await expect(frames(page).nth(0)).toHaveAccessibleName(/Jun 16, 2024, first photo/);
+    // Pulled away at once and let go outside: afterwards nothing hangs on the mouse.
+    await page.mouse.move(from.x + 20, from.y + 30);
+    await page.mouse.down();
+    await page.mouse.move(from.x + 20, from.y - 240);
+    await page.mouse.up();
+    await page.mouse.move(from.x + 20, from.y + 30);
+    await page.mouse.move(from.x + 60, from.y + 30, { steps: 4 });
+    await expect(page.locator("[data-held]")).toHaveCount(0);
     await frames(page).nth(0).focus();
     await page.keyboard.press("Delete");
     await expect(frames(page)).toHaveCount(5);
+  });
+
+  test("reads photos that come shortly after each other in their order", async ({ page }) => {
+    await open(page);
+    const field = page.locator('input[type="file"][multiple]');
+    await field.setInputFiles([photo("roll-1", "IMG_20230709_101500.webp")]);
+    await field.setInputFiles([photo("roll-4", "IMG_20240114_120000.webp")]);
+    await expect(page.getByText("1 photo is in place.")).toBeVisible({ timeout: 45_000 });
+    await expect(frames(page)).toHaveText(["Jul 9, 2023", "Jan 14, 2024"]);
   });
 
   test("takes photos of one's own, keeps them, and packs them into a project file", async ({ page }) => {

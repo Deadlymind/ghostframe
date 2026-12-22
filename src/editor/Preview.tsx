@@ -10,6 +10,7 @@ import { t } from "@/i18n";
 import { useCommands } from "@/kit";
 import { comparedWith, drawOne, drawPair, drawSheet, drawVideo, drawWipe, sceneOf, sheetPlan, sizeOf } from "@/output/make";
 import { sharpen, useSize } from "@/ui/size";
+import { useTypeface } from "@/ui/typeface";
 import { useLocale } from "@/use-locale";
 import type { Work } from "./useWork";
 
@@ -30,6 +31,7 @@ const abouts = (): Record<Kind, string> => ({ page: t("Preview of the comparison
 
 export function Preview({ work, split, onSplit, levelling, onLevel, onMoment, onStill }: Props) {
   const language = useLocale();
+  const typeface = useTypeface();
   const { shelf, selected } = work;
   // One photo on its own is easier to draw on.
   const project = useMemo<Project>(() => (levelling ? { ...work.project, output: { ...work.project.output, kind: "photos" } } : work.project), [work.project, levelling]);
@@ -55,7 +57,7 @@ export function Preview({ work, split, onSplit, levelling, onLevel, onMoment, on
     const scale = Math.min(room.width / shape.width, room.height / shape.height);
     return { width: Math.floor(shape.width * scale), height: Math.floor(shape.height * scale) };
   }, [project, room]);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: another language brings other words
+  // biome-ignore lint/correctness/useExhaustiveDependencies: another language brings other words, and letters can arrive late
   const scene = useMemo(
     () =>
       sceneOf(project, (index) => {
@@ -63,7 +65,7 @@ export function Preview({ work, split, onSplit, levelling, onLevel, onMoment, on
         const image = photo && shelf.view(photo.id, photo.light, index ? project.light : 0);
         return image && { image, size: photo, place: photo.place };
       }),
-    [project, photos, shelf, language],
+    [project, photos, shelf, language, typeface],
   );
 
   useEffect(() => {
@@ -142,7 +144,8 @@ export function Preview({ work, split, onSplit, levelling, onLevel, onMoment, on
         </div>
       </div>
       {film && (
-        <div className="transport">
+        // Time runs from left to right in every language, like the film below.
+        <div className="transport" dir="ltr">
           <button type="button" className="icon-button" aria-label={playing ? "Pause" : "Play"} onClick={toggle}>
             {playing ? <Pause size={22} strokeWidth={2} aria-hidden="true" /> : <Play size={22} strokeWidth={2} aria-hidden="true" />}
           </button>
@@ -162,9 +165,9 @@ export function Preview({ work, split, onSplit, levelling, onLevel, onMoment, on
           <span className="figures" data-user-content="">
             {time(progress * seconds)} / {time(seconds)}
           </span>
-          <button type="button" className="btn small" onClick={() => onStill(at.current)}>
-            <FileImage size={17} strokeWidth={2} aria-hidden="true" />
-            Save frame as PNG
+          <button type="button" className="btn small transport-still" onClick={() => onStill(at.current)}>
+            <FileImage size={18} strokeWidth={2} aria-hidden="true" />
+            <span>Save frame as PNG</span>
           </button>
         </div>
       )}

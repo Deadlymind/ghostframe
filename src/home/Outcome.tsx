@@ -11,6 +11,7 @@ import { t } from "@/i18n";
 import { runCommand, save, toast } from "@/kit";
 import { sceneOf } from "@/output/make";
 import { letters, monthText, yearText } from "@/output/words";
+import { useTypeface } from "@/ui/typeface";
 import { useLocale } from "@/use-locale";
 import { useNear } from "./near";
 import { addressOfSample } from "./sample";
@@ -47,6 +48,7 @@ const spoken = (project: Project, language: string): Project => ({ ...project, t
 
 export function Outcome() {
   const language = useLocale();
+  const typeface = useTypeface();
   const [root, near] = useNear<HTMLElement>("500px");
   const canvas = useRef<HTMLCanvasElement>(null);
   const stop = useRef<AbortController | null>(null);
@@ -66,6 +68,7 @@ export function Outcome() {
   }, [near]);
   useEffect(() => () => stop.current?.abort(), []);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: letters can arrive late
   useEffect(() => {
     const target = canvas.current;
     const c = target?.getContext("2d");
@@ -85,7 +88,7 @@ export function Outcome() {
       print(c, cut, box.width, box.height, { image, size: photo, place: photo.place }, scene.ground);
       c.restore();
     });
-  }, [ready, language]);
+  }, [ready, language, typeface]);
 
   const make = async (kind: Kind) => {
     if (!ready || busy) return;

@@ -40,10 +40,16 @@ export function Editor() {
   const [levelling, setLevelling] = useState(false);
   const [camera, setCamera] = useState(false);
   const ring = useRef<Spot>({ x: 0, y: 0 });
+  const show = useCallback((next: Tab) => {
+    setLevelling(false);
+    // Whoever is there needs no message that leads there.
+    if (next === "output") toast.dismiss("aligned");
+    setTab(next);
+  }, []);
   const work = useWork((count) =>
     toast.success(plural(count, "{count} photo is in place.", "{count} photos are in place."), {
       id: "aligned",
-      action: { label: t("See the result"), onClick: () => setTab("output") },
+      action: tab === "output" ? undefined : { label: t("See the result"), onClick: () => show("output") },
     }),
   );
   const { doc, project, settled, selected, select, stateOf } = work;
@@ -51,10 +57,6 @@ export function Editor() {
   const saving = useSaving(work, split);
   const intake = useIntake({ accept: `${accepted},.${projectEnding}`, multiple: true, dropText: t("Drop to add the photos"), onFiles: work.take });
   const openCamera = useCallback(() => setCamera(true), []);
-  const show = useCallback((next: Tab) => {
-    setLevelling(false);
-    setTab(next);
-  }, []);
   const moment = useCallback((position?: number) => {
     root.current?.toggleAttribute("data-running", position !== undefined);
     if (position !== undefined) root.current?.style.setProperty("--needle", position.toFixed(3));
@@ -99,7 +101,7 @@ export function Editor() {
     { id: "again", title: t("Start again with the sample photos"), group: t("Project"), run: () => void work.startAgain() },
   ]);
 
-  const high = room.width < 700 ? 58 : room.height < 740 ? 62 : 84;
+  const high = room.width < 700 || room.height < 740 ? 62 : 84;
   const states = settled.photos.map((_, index) => stateOf(index)).join();
   return (
     <div ref={root} className="editor" data-tab={tab} data-empty={(work.ready && !some) || undefined}>

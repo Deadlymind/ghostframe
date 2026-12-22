@@ -8,6 +8,7 @@
   max-height: 1080px;
 }
 .hero-stage {
+  container-type: size;
   position: relative;
   overflow: hidden;
   min-height: 0;
@@ -40,6 +41,13 @@
   text-wrap: balance;
   font-variation-settings: "SHRP" var(--sharp);
   pointer-events: none;
+}
+/* Read from right to left, it still stands on the sky and not on the tree. The same shape as "narrow" in Hero.tsx. */
+@container (min-aspect-ratio: 11 / 10) {
+  .hero :is(h1, .hero-copy):dir(rtl) {
+    inset-inline: 53% clamp(16px, 2.6vw, 40px);
+    width: auto;
+  }
 }
 .hero-copy {
   color: var(--second);

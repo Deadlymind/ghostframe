@@ -67,7 +67,7 @@ export function Console({ work, onAdd, onResult }: { work: Work; onAdd: () => vo
         </button>
       )}
       {/* Nobody came for the sample. */}
-      {sample && !aligning && (
+      {sample && others > 0 && !aligning && (
         <button type="button" className="btn wide" onClick={onAdd}>
           <Images size={19} strokeWidth={2} aria-hidden="true" />
           Use your own photos

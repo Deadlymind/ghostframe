@@ -22,6 +22,36 @@ function stretched(): Record<string, string> {
 const cramped = (page: Page): Promise<string[]> =>
   page.locator(".btn, .tool, .strip-button, [role=tab]").evaluateAll((all) => all.filter((one) => one.clientWidth > 0 && one.scrollWidth > one.clientWidth + 2).map((one) => `${one.className}: ${one.textContent}`));
 
+test.beforeEach(({ page }) => page.emulateMedia({ reducedMotion: "reduce" }));
+
+test("sets both copies of a headline alike in every script", async ({ page }) => {
+  for (const lang of ["ar", "hi", "ja", "vi"]) {
+    for (const path of ["/", "/guide/"]) {
+      await page.goto(`${path}?lang=${lang}`);
+      await page.waitForFunction((wanted) => document.documentElement.lang === wanted, lang);
+      const [one, two, ...others] = await page.locator(".hero-copy, .hero h1, .title span, .title h1").evaluateAll((all) =>
+        all.map((element) => {
+          const { fontFamily, fontSize, lineHeight, letterSpacing } = getComputedStyle(element);
+          return [fontFamily, fontSize, lineHeight, letterSpacing, (element as HTMLElement).offsetWidth];
+        }),
+      );
+      expect(two, `${path} in ${lang}`).toEqual(one);
+      expect(others).toEqual([]);
+    }
+  }
+});
+
+test("shows what to press first, without scrolling", async ({ page }) => {
+  for (const size of [sizes.phone, { width: 360, height: 740 }, sizes.tablet, { width: 1024, height: 768 }]) {
+    await page.setViewportSize(size);
+    await page.goto("/editor/");
+    await settle(page);
+    const [button, foot] = await Promise.all([page.getByRole("button", { name: "Line up all photos" }).boundingBox(), page.locator(".foot").boundingBox()]);
+    if (!button || !foot) throw new Error("Something is missing");
+    expect(button.y + button.height, JSON.stringify(size)).toBeLessThanOrEqual(foot.y);
+  }
+});
+
 for (const [width, height] of [
   [1024, 768],
   [768, 1024],

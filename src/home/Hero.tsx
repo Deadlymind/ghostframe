@@ -52,6 +52,20 @@ function lookAt({ width, height }: { width: number; height: number }, words: num
   return { width, height, k, x: (across * k) / 2 - (across * k - width) * (narrow ? 0.6 : 0.5), y, sky: Math.max(0, -above) };
 }
 
+/** The sky ends softly, for when the headline needs more of it than the photo has. */
+function soften(image: HTMLCanvasElement): HTMLCanvasElement {
+  const c = image.getContext("2d");
+  if (!c) return image;
+  const high = image.height * 0.12;
+  const fade = c.createLinearGradient(0, 0, 0, high);
+  fade.addColorStop(0, "#000");
+  fade.addColorStop(1, "transparent");
+  c.globalCompositeOperation = "destination-out";
+  c.fillStyle = fade;
+  c.fillRect(0, 0, image.width, high);
+  return image;
+}
+
 type Pictures = { layers: [Layer, Layer]; score: (place: Place) => number };
 
 export function Hero() {
@@ -124,7 +138,7 @@ export function Hero() {
         if (inks.current?.key !== key) {
           const light = ink.meet === "lighter";
           const sky = (rgba: Uint8ClampedArray) => levels(rgba, 0.6);
-          const make = (layer: Layer, hex: string): Layer => ({ ...layer, image: inked(layer.image, { width: 1600, height: Math.round((1600 * layer.size.height) / layer.size.width) }, { colour: colour(hex), light, levels: sky, strength: light ? 0.9 : 0.94 }) });
+          const make = (layer: Layer, hex: string): Layer => ({ ...layer, image: soften(inked(layer.image, { width: 1600, height: Math.round((1600 * layer.size.height) / layer.size.width) }, { colour: colour(hex), light, levels: sky, strength: light ? 0.9 : 0.94 })) });
           inks.current = { key, layers: [make(source.layers[0], ink.first), make(source.layers[1], ink.second)], ground: ink.ground, meet: ink.meet };
         }
         c.globalCompositeOperation = ink.meet;

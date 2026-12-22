@@ -96,18 +96,20 @@ export const Strip = memo(function Strip({ project, shelf, selected, states, don
   };
 
   const step = size.width + 8;
+  const release = () => {
+    if (drag && drag.to !== drag.index) onMove(photos[drag.index].id, drag.to);
+    press.current = null;
+    setDrag(null);
+  };
   const pull = (event: PointerEvent) => {
     if (!press.current) return;
+    // Let go outside the frame, before the frame had caught the pointer.
+    if (!event.buttons) return release();
     const by = event.clientX - press.current.x;
     if (!drag && Math.abs(by) < 6) return;
     const { index } = press.current;
     if (!drag) event.currentTarget.setPointerCapture(event.pointerId);
     setDrag({ index, by, to: clamp(index + Math.round(by / step), 0, photos.length - 1) });
-  };
-  const release = () => {
-    if (drag && drag.to !== drag.index) onMove(photos[drag.index].id, drag.to);
-    press.current = null;
-    setDrag(null);
   };
   /** The others make room for the frame that is being dragged. */
   const shift = (index: number): number => {

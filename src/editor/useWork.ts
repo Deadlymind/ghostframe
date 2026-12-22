@@ -38,8 +38,15 @@ export function useWork(onPlaced: (count: number) => void) {
   const meters = useRef(new Map<string, Meter>());
   const stored = useRef<unknown>(null);
   const begun = useRef(false);
-  const opened = useRef(false);
-  const early = useRef<File[]>([]);
+  /** Files are read in the order in which they come, the first ones after the last project. */
+  const [opening] = useState(() => {
+    let open = () => undefined as void;
+    const done = new Promise<void>((resolve) => {
+      open = resolve;
+    });
+    return { done, open };
+  });
+  const queue = useRef(opening.done);
   const [ready, setReady] = useState(false);
   const [touched, setTouched] = useState(false);
   const [chosen, setChosen] = useState("");
@@ -254,18 +261,13 @@ export function useWork(onPlaced: (count: number) => void) {
     },
     [align, cancel, change, shelf],
   );
-  /** Files can arrive before the last project has been read. They wait for it. */
   const take = useCallback(
     (files: File[]) => {
-      if (opened.current) void add(files);
-      else early.current.push(...files);
+      const next = () => add(files);
+      queue.current = queue.current.then(next, next);
     },
     [add],
   );
-  const drain = useCallback(async () => {
-    opened.current = true;
-    if (early.current.length) await add(early.current.splice(0));
-  }, [add]);
 
   const startAgain = useCallback(async () => {
     cancel();
@@ -322,14 +324,14 @@ export function useWork(onPlaced: (count: number) => void) {
         await add(handed.files, true);
         madeRoom();
       }
-      await drain();
     };
-    start().catch(() => {
-      setReady(true);
-      toast.error(t("The sample photos did not load."), { description: t("You can still add your own.") });
-      void drain();
-    });
-  }, [draft.ready, shelf, add, drain, change, reset, doc.undo]);
+    start()
+      .catch(() => {
+        setReady(true);
+        toast.error(t("The sample photos did not load."), { description: t("You can still add your own.") });
+      })
+      .finally(opening.open);
+  }, [draft.ready, shelf, add, change, reset, doc.undo, opening]);
 
   // Photos are written once, the project itself after every change.
   useEffect(() => {

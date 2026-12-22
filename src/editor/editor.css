@@ -506,6 +506,10 @@ body:has(.editor .stage-opacity) .k-toasts {
   font-size: 15px;
   font-weight: 500;
 }
+/* A list takes the width of its longest entry, as long as the name beside it keeps some room. */
+.field:has(select) {
+  grid-template-columns: minmax(5.5em, 1fr) minmax(52%, auto);
+}
 .field :is(input, select) {
   width: 100%;
   font-weight: 400;
@@ -1105,6 +1109,9 @@ body:has(.editor .stage-opacity) .k-toasts {
   .strip-words {
     margin-block-start: 5px;
   }
+  .table {
+    height: clamp(190px, min(68vw, 31svh), 56svh);
+  }
   .match-box {
     grid-template-columns: auto minmax(0, 1fr);
     align-items: center;
@@ -1130,12 +1137,30 @@ body:has(.editor .stage-opacity) .k-toasts {
   .match-box > .btn {
     grid-column: 1 / -1;
   }
+  .foot {
+    gap: 6px 8px;
+  }
+  .foot .btn.big {
+    min-height: 48px;
+  }
   .foot-facts {
     font-size: 14px;
+    line-height: 1.35;
   }
-  .transport .btn span,
   .transport .figures {
     font-size: 15px;
+  }
+  /* The name stays for those who listen to the page. */
+  .transport-still {
+    padding-inline: 12px;
+  }
+  .transport-still span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
   .empty-actions .btn {
     width: 100%;
@@ -1152,6 +1177,12 @@ body:has(.editor .stage-opacity) .k-toasts {
   }
   .camera-options {
     order: 3;
+  }
+}
+/* On a small phone the button that lines up the photos comes before the size of the file. */
+@media (max-width: 699px) and (max-height: 779px) {
+  .foot-facts {
+    display: none;
   }
 }
 @media (max-width: 859px) {

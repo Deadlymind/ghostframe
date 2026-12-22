@@ -32,4 +32,9 @@ export function wordsFor(project: Project, index: number, compared: boolean): Wo
 
 /** The typeface of the page, for words that are drawn. */
 export const letters = (): Letters => ({ family: getComputedStyle(document.body).fontFamily || "sans-serif", rtl: rtl() });
+/** Waits for the letters these words need. Each script is a file of its own, and a drawing does not wait for it. */
+export async function typeset(words: string[]): Promise<void> {
+  const { family } = letters();
+  await Promise.allSettled([400, 600, 700].map((weight) => document.fonts.load(`${weight} 20px ${family}`, words.join(" "))));
+}
 export const yearText = (day: string, language = locale()): string => new Intl.DateTimeFormat(language, { year: "numeric", timeZone: "UTC" }).format(new Date(`${day}T00:00:00Z`));

@@ -53,6 +53,27 @@
   color-scheme: dark;
 }
 
+/* Other scripts. language.css brings their letters but sets a wide line for headlines too, so this has to insist.
+   Latin words and figures between them keep the typeface of the page, and both copies of a headline get the same lines. */
+html:is([lang="ar"], [lang="ur"], [lang="hi"], [lang="bn"]) {
+  --type: "Loadout Script", var(--geologica), system-ui, sans-serif;
+  --tight: 1.3;
+}
+html:is([lang="ar"], [lang="ur"], [lang="hi"], [lang="bn"]) :is(body, h1, h2, h3, p, a, button, select, input, label, dt, dd) {
+  font-family: var(--type) !important;
+}
+html:is([lang="ja"], [lang="ko"], [lang="zh"]) {
+  --tight: 1.16;
+}
+html:is([lang="ar"], [lang="ur"], [lang="hi"], [lang="bn"], [lang="ja"], [lang="ko"], [lang="zh"]) :is(h1, h2, h3, .title, .hero-copy) {
+  line-height: var(--tight) !important;
+  letter-spacing: 0 !important;
+}
+/* Vietnamese puts two marks on top of each other. */
+html[lang="vi"] :is(h1, h2, h3, .title, .hero-copy) {
+  line-height: 1.12;
+}
+
 *,
 *::before,
 *::after {

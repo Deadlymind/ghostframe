@@ -70,7 +70,8 @@ export function Spot() {
   useLocale();
   const id = useId();
   const [step, setStep] = useState(-45);
-  const where = !step ? t("The same spot") : t(step < 0 ? "{number} cm to the left" : "{number} cm to the right", { number: Math.abs(step) });
+  const number = Math.abs(step);
+  const where = !step ? t("The same spot") : step < 0 ? t("{number} cm to the left", { number }) : t("{number} cm to the right", { number });
   return (
     <figure className="spot">
       <svg viewBox="0 62 640 330" role="img" aria-label={t("A fence post in front of a cabin, photographed from two spots")}>

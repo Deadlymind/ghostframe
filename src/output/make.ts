@@ -10,7 +10,7 @@ import { makeVideo, type Work } from "@/engine/video";
 import { pack } from "@/engine/zip";
 import { locale, rtl, t } from "@/i18n";
 import { fileName } from "@/kit";
-import { dayNote, dayText, letters, wordsFor } from "./words";
+import { dayNote, dayText, letters, typeset, wordsFor } from "./words";
 
 /** The photo that is compared with the first one. */
 export const comparedWith = (project: Project, selected: number): number => (project.photos.length < 2 ? 0 : clamp(selected, 1, project.photos.length - 1));
@@ -146,9 +146,10 @@ export type Made = { blob: Blob; name: string };
 export type Job = Work & { project: Project; shelf: Shelf; selected: number; split: number };
 
 /** Large copies of the photos, only as large as the result needs them to be, and only while they are needed. */
-function gather({ project, shelf, signal }: Pick<Job, "project" | "shelf" | "signal">): { scene: Scene; need: (list: number[], width: number) => Promise<void> } {
+async function gather({ project, shelf, signal }: Pick<Job, "project" | "shelf" | "signal">): Promise<{ scene: Scene; need: (list: number[], width: number) => Promise<void> }> {
   const layers = new Map<number, Layer>();
   const scene = sceneOf(project, (index) => layers.get(index));
+  await typeset([project.title, ...scene.words.flatMap(({ main, note }) => [main, note])]);
   const need = async (list: number[], width: number) => {
     for (const index of layers.keys()) if (!list.includes(index)) layers.delete(index);
     for (const index of list) {
@@ -179,7 +180,7 @@ export async function make(kind: Kind, job: Job): Promise<Made> {
   if (!photos.length) throw new PhotoError("Add a photo first.");
   const other = comparedWith(project, selected);
   const size = photoSize(project);
-  const { scene, need } = gather({ ...job, project });
+  const { scene, need } = await gather({ ...job, project });
   const { name, type } = fileOf(project);
   const [ending, picture] = pictures[output.file];
 
@@ -263,7 +264,7 @@ export async function makeStill(job: Omit<Job, "split">, progress: number): Prom
   const project: Project = { ...job.project, output: { ...job.project.output, kind: "video" } };
   const size = photoSize(project);
   const other = comparedWith(project, job.selected);
-  const { scene, need } = gather({ ...job, project });
+  const { scene, need } = await gather({ ...job, project });
   try {
     await need(neededAt(project, other, progress), size.width);
     const canvas = sheetOf(size.width, size.height);
