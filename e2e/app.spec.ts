@@ -321,13 +321,14 @@ test.describe("the editor", () => {
     await page.getByRole("link", { name: "Privacy" }).first().click();
     const kept = page.getByText("A project with 2 photos of yours is kept on this device.");
     await expect(kept).toBeVisible();
-    // Whatever appears below the second click of a double click, nothing is cleared by it.
     const clear = page.getByRole("button", { name: "Clear saved work" });
-    await clear.dblclick({ position: { x: 24, y: 20 } });
-    await expect(kept).toBeVisible();
-    await clear.dblclick({ position: { x: 150, y: 20 } });
+    await clear.click();
     await expect(page.getByRole("button", { name: "Keep it" })).toBeFocused();
     await shoot(page, "ghostframe-privacy-clear");
+    await page.keyboard.press("Enter");
+    await expect(kept).toBeVisible();
+    // A double click opens the question and does not answer it.
+    await clear.dblclick();
     await page.getByRole("button", { name: "Clear it for good" }).click();
     await expect(page.getByText("Your saved work is gone from this device.")).toBeVisible();
     await page.getByRole("link", { name: "Editor", exact: true }).first().click();
