@@ -84,7 +84,6 @@ export function Editor() {
   const second = table && selected > 0;
   const photosGroup = t("Photos");
   const lining = t("Line up");
-  const nowhere = () => undefined;
   useCommands([
     { id: "add", title: t("Add photos"), group: photosGroup, keys: "mod+o", also: "open import", run: intake.pick },
     { id: "camera", title: t("Take a photo"), group: photosGroup, run: openCamera },
@@ -94,10 +93,10 @@ export function Editor() {
     { id: "sort", title: t("Sort by date"), group: photosGroup, when: photos.length > 1, run: work.sort },
     { id: "align-all", title: t("Line up all photos"), group: lining, when: photos.length > 1 && !work.busy, run: work.align.all },
     { id: "stop", title: t("Stop"), group: lining, keys: "escape", onlyKeys: true, when: work.busy?.what === "aligning" || levelling || saving.making !== null, run: () => (levelling ? setLevelling(false) : saving.making !== null ? saving.stop() : work.align.stop()) },
-    // The stage listens for these itself. Here they are for the list of shortcuts.
-    { id: "nudge", title: t("Move the photo"), group: lining, keys: ["arrowleft", "arrowup", "arrowdown", "arrowright"], onlyKeys: true, when: second, run: nowhere },
-    { id: "nudge-turn", title: t("Turn the photo"), group: lining, keys: [",", "."], onlyKeys: true, when: second, run: nowhere },
-    { id: "nudge-size", title: t("Smaller or larger"), group: lining, keys: ["-", "plus"], onlyKeys: true, when: second, run: nowhere },
+    // The stage listens for these itself. Here they are only for the list of shortcuts.
+    { id: "nudge", title: t("Move the photo"), group: lining, keys: ["arrowleft", "arrowup", "arrowdown", "arrowright"], when: second },
+    { id: "nudge-turn", title: t("Turn the photo"), group: lining, keys: [",", "."], when: second },
+    { id: "nudge-size", title: t("Smaller or larger"), group: lining, keys: ["-", "plus"], when: second },
     ...looks.map((look: Look, index) => ({ id: `look-${look}`, title: t(lookNames[look]), group: t("View"), keys: String(index + 1), when: second, run: () => setDesk(() => ({ look })) })),
     { id: "grid", title: t("Grid"), group: t("View"), keys: "g", when: table && some, run: () => setDesk(({ grid }) => ({ grid: !grid })) },
     { id: "lens", title: t("Magnifier"), group: t("View"), keys: "m", when: second, run: () => setDesk(({ lens }) => ({ lens: !lens })) },

@@ -1,8 +1,7 @@
 // Where the work in progress is kept on this device: the project under one key,
 // and every photo once under its own, so that a small change does not write
 // all photos again.
-import { readKey, removeKey, writeKey } from "@/kit";
-import { asideOf } from "@/kit/keep";
+import { asideOf, readKey, removeKeys, writeKey } from "@/kit";
 
 /** The project itself. Written by the kit's draft. */
 export const projectKey = "ghostframe.project";
@@ -64,7 +63,7 @@ export const tidy = (needed: string[]): Promise<void> =>
     const kept = await list();
     const old = kept.filter(({ id, at }) => !needed.includes(id) && Date.now() - at > young);
     if (!old.length) return;
-    for (const { id } of old) await removeKey(photoKey(id));
+    await removeKeys(old.map(({ id }) => photoKey(id)));
     await writeKey(
       listKey,
       kept.filter((one) => !old.includes(one)),
@@ -73,9 +72,5 @@ export const tidy = (needed: string[]): Promise<void> =>
 
 /** How many photos are kept. */
 export const countKept = async (): Promise<number> => (await list()).length;
-/** Forgets everything. With the project goes the version that another tab put aside. */
-export const clearWork = (): Promise<void> =>
-  queue(async () => {
-    for (const { id } of await list()) await removeKey(photoKey(id));
-    for (const key of [listKey, projectKey]) await removeKey(key);
-  });
+/** Forgets everything at once: the project, the version that another tab put aside, and all photos. */
+export const clearWork = (): Promise<void> => queue(async () => removeKeys([projectKey, asideKey, listKey, ...(await list()).map(({ id }) => photoKey(id))]));

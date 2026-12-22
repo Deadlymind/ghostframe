@@ -22,6 +22,8 @@ type Phase = "apart" | "searching" | "found" | "unsure" | "failed";
 type Found = Match & { seconds: number };
 const { angles: columns, scales: rows } = everything;
 const cells = columns * rows;
+/** The pair, from the network or from memory. */
+const load = async (which: Which): Promise<Layer[]> => (await Promise.all([sample(first), sample(others[which])])).map((image) => ({ image, size: sizeOf(image), place: still }));
 /** What the search found for these pairs when the page was made. Pressing the button does it again, live. */
 const finished = (which: Which): number[] => Array.from({ length: cells }, (_, index) => Number(before[which].values.slice(index * 2, index * 2 + 2)) / 100);
 
@@ -93,10 +95,10 @@ export function Itself() {
   useEffect(() => {
     if (!near) return;
     let active = true;
-    Promise.all([sample(first), sample(others[which])])
-      .then((images) => {
+    load(which)
+      .then((pair) => {
         if (!active) return;
-        photos.current = images.map((image) => ({ image, size: sizeOf(image), place: still }));
+        photos.current = pair;
         draw();
       })
       .catch(() => active && setPhase("failed"));
@@ -137,7 +139,7 @@ export function Itself() {
   };
 
   const search = async () => {
-    if (phase === "searching" || photos.current.length < 2) return;
+    if (phase === "searching") return;
     turn.current += 1;
     const mine = turn.current;
     place.current = still;
@@ -147,8 +149,12 @@ export function Itself() {
     setPhase("searching");
     draw();
     try {
+      // Somebody may be faster than the photos.
+      const [one, two] = await load(which);
+      if (mine !== turn.current) return;
+      photos.current = [one, two];
+      draw();
       aligner.current ??= new Aligner();
-      const [one, two] = photos.current;
       const other = others[which];
       await Promise.all([aligner.current.learn(first, one.image, one.size), aligner.current.learn(other, two.image, two.size)]);
       const began = performance.now();
@@ -183,7 +189,7 @@ export function Itself() {
     apart: t("Every dot is one of {count} combinations of turn and size, each tried with every shift. The larger the dot, the better the outlines fit.", { count: number(cells) }),
     searching: t("{done} of {count} tried", { done: number(tried), count: number(cells) }),
     found: found
-      ? t("Found in {time}: turned by {angle}° and scaled to {percent} %. This fits {lead} times better than any other position.", { time: secondsText(Math.max(0.1, found.seconds), language), angle: number(found.place.angle), percent: number(found.place.scale * 100, 0), lead: number(lead) })
+      ? t("Found in {time}: turned by {angle}° and scaled to {percent} %. This fits {lead} times as well as any other position.", { time: secondsText(Math.max(0.1, found.seconds), language), angle: number(found.place.angle), percent: number(found.place.scale * 100, 0), lead: number(lead) })
       : "",
     unsure: t("Not sure, so nothing was moved. The best position fits hardly better than the next one. These look like two different places."),
     failed: t("That did not work. Reload the page and try again."),

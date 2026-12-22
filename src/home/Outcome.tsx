@@ -1,7 +1,7 @@
 "use client";
 // What comes out: one contact sheet drawn on the page, and five files to take away.
 import { Images } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { print } from "@/engine/draw";
 import { still } from "@/engine/geometry";
 import { blank, cutOf, type Kind, type Project } from "@/engine/project";
@@ -52,20 +52,30 @@ export function Outcome() {
   const [root, near] = useNear<HTMLElement>("500px");
   const canvas = useRef<HTMLCanvasElement>(null);
   const stop = useRef<AbortController | null>(null);
+  const loading = useRef<ReturnType<typeof work> | null>(null);
   const [ready, setReady] = useState<{ project: Project; shelf: Shelf } | null>(null);
   const [missing, setMissing] = useState(false);
   const [busy, setBusy] = useState<{ kind: Kind; done: number } | null>(null);
 
+  /** Loads the photos once. After a failure, the next click tries again. */
+  const load = useCallback(() => {
+    loading.current ??= work().then(
+      (made) => {
+        setReady(made);
+        setMissing(false);
+        return made;
+      },
+      (error) => {
+        loading.current = null;
+        setMissing(true);
+        throw error;
+      },
+    );
+    return loading.current;
+  }, []);
   useEffect(() => {
-    if (!near) return;
-    let active = true;
-    work()
-      .then((made) => active && setReady(made))
-      .catch(() => active && setMissing(true));
-    return () => {
-      active = false;
-    };
-  }, [near]);
+    if (near) load().catch(() => undefined);
+  }, [near, load]);
   useEffect(() => () => stop.current?.abort(), []);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: letters can arrive late
@@ -91,13 +101,15 @@ export function Outcome() {
   }, [ready, language, typeface]);
 
   const make = async (kind: Kind) => {
-    if (!ready || busy) return;
+    if (busy) return;
     const control = new AbortController();
     stop.current = control;
     setBusy({ kind, done: 0 });
     try {
+      // Somebody may be faster than the photos.
+      const { project, shelf } = await load();
       const { make: start } = await import("@/output/make");
-      const { blob, name } = await start(kind, { project: spoken(ready.project, language), shelf: ready.shelf, selected: chosen, split: 0.5, signal: control.signal, report: (done) => setBusy({ kind, done }) });
+      const { blob, name } = await start(kind, { project: spoken(project, language), shelf, selected: chosen, split: 0.5, signal: control.signal, report: (done) => setBusy({ kind, done }) });
       save(blob, name);
     } catch {
       if (!control.signal.aborted) toast.error(t("The file could not be made."), { description: t("Try again, or use another browser.") });
@@ -118,7 +130,7 @@ export function Outcome() {
           <li key={kind}>
             <h3>{name}</h3>
             <p>{about}</p>
-            <button type="button" className="btn" aria-disabled={!ready || (!!busy && busy.kind !== kind)} onClick={() => void make(kind)}>
+            <button type="button" className="btn" aria-disabled={!!busy && busy.kind !== kind} onClick={() => void make(kind)}>
               {busy?.kind === kind ? t("Making it: {percent} %", { percent: Math.round(busy.done * 100) }) : button}
             </button>
           </li>

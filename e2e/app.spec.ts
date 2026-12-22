@@ -141,7 +141,7 @@ test("two harder photos align themselves, and a different place is left alone", 
   const align = section.getByRole("button", { name: "Align these two" });
   await align.click();
   // Held at an angle of 6.5 degrees, and 1.2 times closer.
-  await expect(verdict).toHaveText(/^Found in .+: turned by 6\.5° and scaled to 83 %\. This fits [2-5](\.\d)? times better than any other position\.$/, { timeout: 45_000 });
+  await expect(verdict).toHaveText(/^Found in .+: turned by 6\.5° and scaled to 83 %\. This fits [2-5](\.\d)? times as well as any other position\.$/, { timeout: 45_000 });
   await section.evaluate((element) => element.scrollIntoView());
   await settle(page, 700);
   await shoot(page, "ghostframe-home-itself");
@@ -217,6 +217,11 @@ test.describe("the editor", () => {
     await expect(frames(page).nth(2)).toHaveAccessibleName(/not lined up yet$/);
     await expect(value(page, "Left or right")).toHaveValue("0.00");
     await expect(page.getByRole("button", { name: "Undo" }).first()).toBeDisabled();
+    // A slider has the arrow keys to itself. The photo does not move along.
+    await page.getByRole("slider", { name: "Turn", exact: true }).focus();
+    await page.keyboard.press("ArrowRight");
+    await expect(value(page, "Turn")).not.toHaveValue("0.00");
+    await expect(value(page, "Left or right")).toHaveValue("0.00");
   });
 
   test("shows both photos in five ways, with grid and magnifier", async ({ page }) => {
@@ -380,6 +385,28 @@ test.describe("the editor", () => {
     await expect(frames(page)).toHaveCount(6);
     await page.reload();
     await expect(frames(page)).toHaveCount(6);
+  });
+
+  test("takes photos from the first page, and brings the earlier project back", async ({ page }) => {
+    const problems = watch(page);
+    await open(page);
+    await add(page, [photo("roll-1", "IMG_20230709_101500.webp"), photo("roll-3", "IMG_20231022_091500.webp")]);
+    await expect(page.getByText("1 photo is in place.")).toBeVisible({ timeout: 45_000 });
+    await page.getByRole("textbox", { name: "Label" }).fill("Autumn");
+    await settle(page, 1200);
+    await page.goto("/");
+    await settle(page);
+    const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.getByRole("button", { name: "Line up your own photos" }).first().click()]);
+    await chooser.setFiles([photo("roll-6", "IMG_20240616_120000.webp"), photo("roll-4", "IMG_20240114_120000.webp"), photo("roll-5", "IMG_20240421_120000.webp")]);
+    await page.waitForURL("**/editor/");
+    await expect(frames(page)).toHaveCount(3);
+    await expect(page.getByText("2 photos are in place.")).toBeVisible({ timeout: 45_000 });
+    await expect(frames(page).nth(0)).toHaveAccessibleName(/Jan 14, 2024, first photo/);
+    // The new photos have been lined up meanwhile. That is one more step, and still one click brings everything back.
+    await page.locator(".k-toasts").getByRole("button", { name: "Undo" }).click();
+    await expect(frames(page)).toHaveCount(2);
+    await expect(frames(page).nth(1)).toHaveAccessibleName(/Autumn, in place/);
+    expect(problems).toEqual([]);
   });
 
   test("keeps the work of two tabs, with the photos of both", async ({ page, context }) => {

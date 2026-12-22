@@ -305,7 +305,14 @@ export function useWork(onPlaced: (count: number) => void) {
         setChosen(own.photos[1]?.id ?? own.photos[0].id);
       }
       const madeRoom = () => {
-        if (own && !isSample(own)) toast(t("Your earlier project made room."), { description: t("Undo brings it back."), action: { label: t("Undo"), onClick: doc.undo } });
+        if (!own || isSample(own)) return;
+        // By now the new photos may have been lined up, so one step back would not be enough.
+        const back = () => {
+          cancel();
+          change(() => own);
+          setChosen(own.photos[1]?.id ?? own.photos[0].id);
+        };
+        toast(t("Your earlier project made room."), { description: t("Undo brings it back."), action: { label: t("Undo"), onClick: back }, duration: 20_000 });
       };
       if (old?.lost) sayLost(old.lost);
       if (handed && "samples" in handed) {
@@ -341,7 +348,7 @@ export function useWork(onPlaced: (count: number) => void) {
         toast.error(t("The sample photos did not load."), { description: t("You can still add your own.") });
       })
       .finally(opening.start);
-  }, [draft.ready, shelf, add, change, reset, doc.undo, opening]);
+  }, [draft.ready, shelf, add, cancel, change, reset, opening]);
 
   // Two tabs may have changed the project. The kit keeps both versions and offers the other one.
   useEffect(() => {

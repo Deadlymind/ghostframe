@@ -387,6 +387,12 @@
   height: 108px;
   background: #1f0a0d;
 }
+@media (max-width: 699px), (min-width: 1024px) and (max-height: 799px) {
+  .strip-blank span {
+    width: 93px;
+    height: 86px;
+  }
+}
 
 /* Messages lie on the picture, not on the film and not on the button that saves. */
 body:has(.editor .strip) .k-toasts {
@@ -902,13 +908,13 @@ body:has(.editor .stage-opacity) .k-toasts {
     z-index: 1;
     top: 50%;
     left: 50%;
-    translate: -50% -50%;
+    margin: -66px;
     transform: none;
   }
   .empty-marks svg + svg {
     top: 56%;
     left: 57%;
-    rotate: -6deg;
+    transform: rotate(-6deg);
   }
 }
 
@@ -1048,6 +1054,13 @@ body:has(.editor .stage-opacity) .k-toasts {
   }
   .tools > * {
     flex: none;
+  }
+  /* While the photos open, everything below them already has its place. */
+  .tools:empty {
+    min-height: 52px;
+  }
+  .panel:empty {
+    min-height: 62svh;
   }
   .tool {
     min-width: 60px;
