@@ -235,6 +235,11 @@ a:hover {
 .btn.plain {
   border-color: transparent;
 }
+.btn[aria-pressed="true"] {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--ground);
+}
 .btn.big {
   min-height: 54px;
   padding-inline: 26px;

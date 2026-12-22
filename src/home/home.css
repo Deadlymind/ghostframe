@@ -56,6 +56,11 @@
     width: calc(85cqw - 16px);
   }
 }
+@container (max-width: 560px) {
+  .hero :is(h1, .hero-copy):dir(rtl) {
+    font-size: clamp(40px, min(12cqw, 8.4cqh), 72px);
+  }
+}
 /* An upright tablet has a lot of sky, and so room for larger words. */
 @container (max-aspect-ratio: 11 / 10) and (min-width: 561px) {
   .hero :is(h1, .hero-copy) {

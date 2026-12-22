@@ -302,6 +302,38 @@ test.describe("the editor", () => {
     await settle(page, 1200);
     await page.getByRole("button", { name: "Project", exact: true }).click();
     await expect(page.locator(".sheet-menu [data-alarm]")).toHaveText(alarm);
+    await page.keyboard.press("Escape");
+    // Whoever leaves now would lose them, so the browser asks first.
+    const asked = page.waitForEvent("dialog").then(async (dialog) => {
+      await dialog.dismiss();
+      return dialog.type();
+    });
+    await page.getByRole("link", { name: "How it works" }).first().click();
+    expect(await asked).toBe("beforeunload");
+    await expect(frames(page)).toHaveCount(2);
+  });
+
+  test("keeps the work until somebody clears it", async ({ page }) => {
+    await open(page);
+    await add(page, [photo("roll-1", "IMG_20230709_101500.webp"), photo("roll-3", "IMG_20231022_091500.webp")]);
+    await expect(page.getByText("1 photo is in place.")).toBeVisible({ timeout: 45_000 });
+    await settle(page, 1200);
+    await page.getByRole("link", { name: "Privacy" }).first().click();
+    const kept = page.getByText("A project with 2 photos of yours is kept on this device.");
+    await expect(kept).toBeVisible();
+    // Whatever appears below the second click of a double click, nothing is cleared by it.
+    const clear = page.getByRole("button", { name: "Clear saved work" });
+    await clear.dblclick({ position: { x: 24, y: 20 } });
+    await expect(kept).toBeVisible();
+    await clear.dblclick({ position: { x: 150, y: 20 } });
+    await expect(page.getByRole("button", { name: "Keep it" })).toBeFocused();
+    await shoot(page, "ghostframe-privacy-clear");
+    await page.getByRole("button", { name: "Clear it for good" }).click();
+    await expect(page.getByText("Your saved work is gone from this device.")).toBeVisible();
+    await page.getByRole("link", { name: "Editor", exact: true }).first().click();
+    await expect(frames(page)).toHaveCount(6);
+    await page.reload();
+    await expect(frames(page)).toHaveCount(6);
   });
 
   test("says what to do when there is no camera", async ({ page }) => {
