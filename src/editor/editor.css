@@ -899,10 +899,23 @@ body:has(.editor .strip) .k-toasts {
     transform 0.24s;
 }
 .camera-problem {
-  max-width: 40ch;
+  display: grid;
+  justify-items: center;
+  gap: 18px;
+  max-width: 46ch;
   padding: 24px;
   font-size: 19px;
   text-align: center;
+}
+.camera-ways {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  margin-block-start: 6px;
+}
+.camera-foot[hidden] {
+  display: none;
 }
 .camera-foot {
   display: grid;

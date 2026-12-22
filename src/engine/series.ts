@@ -13,7 +13,7 @@ export type Found = {
   via?: string;
 };
 
-export type Series = {
+type Series = {
   /** All photos in their order. The first one stays where it is. */
   ids: string[];
   /** Places that are known already. These photos are not looked for, but they can help others. */

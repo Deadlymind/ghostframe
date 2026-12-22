@@ -5,7 +5,7 @@ import { type PointerEvent, useRef } from "react";
 import { around, degrees, type Place, pinch, type Spot } from "@/engine/geometry";
 
 type Start = { place: Place; pivot: Spot; from: Map<number, Spot>; part: "move" | "turn" };
-export type Grip = {
+type Grip = {
   /** Where on the scene a point of the screen is. */
   spot: (x: number, y: number) => Spot;
   place: () => Place;

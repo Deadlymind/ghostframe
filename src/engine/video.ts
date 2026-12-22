@@ -7,9 +7,9 @@ import type { Pen } from "./draw";
 import type { Size } from "./geometry";
 import { mux, type Shot } from "./mp4";
 
-export type Reel = Size & { rate: number; seconds: number };
+type Reel = Size & { rate: number; seconds: number };
 /** Draws the picture at a point of the video, from 0 to 1. */
-export type Paint = (c: Pen, progress: number) => void | Promise<void>;
+type Paint = (c: Pen, progress: number) => void | Promise<void>;
 export type Work = { report?: (done: number) => void; signal?: AbortSignal };
 export type Video = { blob: Blob; ending: "mp4" | "webm" };
 /** Something the visitor can do something about. The message is a sentence for them. */
@@ -27,10 +27,10 @@ const breathe = () =>
   });
 
 /** Enough for grass and gravel, which are hard to compress. */
-export const bitrate = ({ width, height, rate }: Omit<Reel, "seconds">): number => Math.round(Math.min(60e6, Math.max(2.5e6, width * height * rate * 0.17)));
+const bitrate = ({ width, height, rate }: Omit<Reel, "seconds">): number => Math.round(Math.min(60e6, Math.max(2.5e6, width * height * rate * 0.17)));
 
 /** H.264 profiles to ask for, best first, with the lowest level that allows this many pixels. */
-export function codecs({ width, height }: Size): string[] {
+function codecs({ width, height }: Size): string[] {
   const blocks = Math.ceil(width / 16) * Math.ceil(height / 16);
   const level = blocks <= 3600 ? "1f" : blocks <= 8192 ? "28" : blocks <= 22_080 ? "32" : "33";
   return [`avc1.6400${level}`, `avc1.4d00${level}`, `avc1.4200${level}`];

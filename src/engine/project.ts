@@ -33,7 +33,7 @@ export const moves = ["steps", "wipe", "fade"] as const;
 export type Move = (typeof moves)[number];
 export const layouts = ["split", "side", "above", "one"] as const;
 export type Layout = (typeof layouts)[number];
-export const borders = ["trim", "black", "white"] as const;
+const borders = ["trim", "black", "white"] as const;
 export type Border = (typeof borders)[number];
 
 /** How the picture is cut out: turned, enlarged and moved, the same for every photo. */
@@ -82,7 +82,7 @@ const nothing: Light = { red: 0, green: 0, blue: 0 };
  * After the order changed: whichever photo is first now lies still, and the others
  * keep their position relative to it. `was` is the photo that was first before.
  */
-export function rebase(photos: Photo[], was?: string): Photo[] {
+function rebase(photos: Photo[], was?: string): Photo[] {
   const [first] = photos;
   if (!first) return photos;
   const { place, light } = first;

@@ -26,7 +26,7 @@ export type Match = {
 export type Tried = { angles: number[]; scales: number[]; values: Float32Array };
 /** Called while it works: how much is done, and the best values of a size that has just been tried with every turn. */
 export type Report = (done: number, line?: number[]) => void;
-export type Reach = { angle: number; angles: number; bigger: number; scales: number; shift: number };
+type Reach = { angle: number; angles: number; bigger: number; scales: number; shift: number };
 
 const sides = [96, 176, 320, 640];
 /** The most a hand-held second photo differs, and how finely that is searched. */
@@ -318,7 +318,7 @@ function climb(value: (place: Place) => number, start: Candidate, unit: number, 
 }
 
 /** Improves a placement on one level after another. */
-export function refine(a: Study, b: Study, start: Place, first = 1, last = a.levels.length - 1): Candidate {
+function refine(a: Study, b: Study, start: Place, first = 1, last = a.levels.length - 1): Candidate {
   let found: Candidate = { place: start, value: 0 };
   for (let level = first; level <= last; level += 1) {
     const one = a.levels[level];
@@ -331,7 +331,7 @@ export function refine(a: Study, b: Study, start: Place, first = 1, last = a.lev
 }
 
 /** The level on which scores are compared: large enough to be exact, small enough to forgive a season. */
-export const judge = 1;
+const judge = 1;
 
 /** One search within a reach. */
 export function search(a: Study, b: Study, reach: Reach, report?: Report): { match: Match; tried: Tried } {

@@ -76,8 +76,8 @@ export function Editor() {
   useCommands([
     { id: "add", title: t("Add photos"), group: photosGroup, keys: "mod+o", also: "open import", run: intake.pick },
     { id: "camera", title: t("Take a photo"), group: photosGroup, run: openCamera },
-    { id: "previous", title: t("Previous photo"), group: photosGroup, keys: "pageup", when: selected > 0, run: () => select(selected - 1) },
-    { id: "next", title: t("Next photo"), group: photosGroup, keys: "pagedown", when: selected < photos.length - 1, run: () => select(selected + 1) },
+    { id: "previous", title: t("Previous photo"), group: photosGroup, keys: "PageUp", when: selected > 0, run: () => select(selected - 1) },
+    { id: "next", title: t("Next photo"), group: photosGroup, keys: "PageDown", when: selected < photos.length - 1, run: () => select(selected + 1) },
     { id: "remove", title: t("Remove this photo"), group: photosGroup, keys: "delete", when: some, run: () => work.remove(photos[selected].id) },
     { id: "sort", title: t("Sort by date"), group: photosGroup, when: photos.length > 1, run: work.sort },
     { id: "align-all", title: t("Line up all photos"), group: lining, when: photos.length > 1 && !work.busy, run: work.align.all },
@@ -126,7 +126,7 @@ export function Editor() {
       ) : (
         <Opening />
       )}
-      {camera && <Camera work={work} onClose={() => setCamera(false)} onPhoto={(file) => work.take([file])} />}
+      {camera && <Camera work={work} onClose={() => setCamera(false)} onPhoto={(file) => work.take([file])} onAdd={intake.pick} />}
     </div>
   );
 }

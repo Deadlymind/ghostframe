@@ -11,7 +11,7 @@ import { changes, curves, type Light } from "./tone";
 /** Something is wrong with a photo. The message is a sentence for the visitor. */
 export class PhotoError extends Error {}
 export const accepted = ".png,.jpg,.jpeg,.webp,.avif,.gif,.heic,.heif,image/png,image/jpeg,image/webp,image/avif,image/gif,image/heic,image/heif";
-export const heaviest = 35 * 1024 * 1024;
+const heaviest = 35 * 1024 * 1024;
 /** Larger photos are kept at this many pixels on the longer side. */
 export const largest = 4096;
 
@@ -54,7 +54,7 @@ export async function toBlob(canvas: HTMLCanvasElement, type: "image/jpeg" | "im
 }
 
 /** The same picture in another light. */
-export function relit(image: HTMLCanvasElement, light: Light | null, strength: number): HTMLCanvasElement {
+function relit(image: HTMLCanvasElement, light: Light | null, strength: number): HTMLCanvasElement {
   if (!changes(light) || strength <= 0) return image;
   const out = sheetOf(image.width, image.height);
   const c = pen(out, true);
@@ -71,7 +71,7 @@ export function relit(image: HTMLCanvasElement, light: Light | null, strength: n
   return out;
 }
 
-export type Ink = { colour: Colour; light: boolean; lines?: boolean; strength?: number; levels?: (rgba: Uint8ClampedArray) => Levels };
+type Ink = { colour: Colour; light: boolean; lines?: boolean; strength?: number; levels?: (rgba: Uint8ClampedArray) => Levels };
 /** The picture in one ink: to be added as light, or multiplied as print. */
 export function inked(image: CanvasImageSource, size: Size, { colour, light, lines, strength, levels: measure = levels }: Ink): HTMLCanvasElement {
   const out = sheetOf(size.width, size.height);
@@ -84,7 +84,7 @@ export function inked(image: CanvasImageSource, size: Size, { colour, light, lin
   return out;
 }
 
-export type Arrival = { blob: Blob; size: Size; day: string; view: HTMLCanvasElement };
+type Arrival = { blob: Blob; size: Size; day: string; view: HTMLCanvasElement };
 
 async function decode(blob: Blob): Promise<ImageBitmap> {
   try {

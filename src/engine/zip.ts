@@ -14,7 +14,7 @@ export function checksum(bytes: Uint8Array, start = 0): number {
   return ~value >>> 0;
 }
 
-export type Entry = { name: string; blob: Blob };
+type Entry = { name: string; blob: Blob };
 /** The first moment a ZIP can write down. A fixed time makes equal projects equal files. */
 const dosDate = (1 << 5) | 1;
 

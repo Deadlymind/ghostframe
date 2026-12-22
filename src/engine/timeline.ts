@@ -3,7 +3,7 @@
 import { clamp } from "./geometry";
 
 /** Two photos and how far one has turned into the other, 0 to 1. */
-export type Moment = { from: number; to: number; blend: number };
+type Moment = { from: number; to: number; blend: number };
 
 const ease = (value: number): number => {
   const t = clamp(value);

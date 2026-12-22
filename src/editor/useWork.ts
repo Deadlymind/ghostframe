@@ -19,7 +19,7 @@ import { keepPhotos, projectKey, tidy } from "./keep";
 import { bring, isSample, newPhoto, ownIds, packProject, projectEnding, sampleId, sampleRoll, samples, storedBlob, unpackProject } from "./photos";
 
 /** `done` runs from 0 to 1. `id` is the photo that is being looked at. */
-export type Busy = { what: "reading" | "aligning"; done: number; id?: string };
+type Busy = { what: "reading" | "aligning"; done: number; id?: string };
 export type State = "first" | "placed" | "moved" | "unsure" | "waiting" | "looking";
 /** Closer than this, a photo counts as lined up: about four pixels of a full HD picture. */
 const close = 0.002;

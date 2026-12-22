@@ -9,7 +9,7 @@ Lines up before and after photos, or a whole series taken over months, so that e
 ## What it can do
 
 - **Line up photos by itself.** Shift, turn and size are found from the outlines in the photos, so another season or another camera does not matter. A photo with too little in common with the first one is lined up by way of its neighbours. When no position is clearly the best, the app says so and leaves the photo alone.
-- **Line up by hand.** Drag the photo, turn it by the knob of its register mark, use two fingers, the arrow keys or exact numbers. A number from 0 to 100 shows how well it fits. Five ways to look at both photos: two inks, outlines, see-through, difference and blink, with a grid and a magnifier.
+- **Line up by hand.** Drag the photo, turn it by the knob of its register mark, use two fingers, the arrow keys or exact numbers. A number from 0 to 100 shows how well it fits. Five ways to look at both photos: two inks, outlines, fade, difference and blink, with a grid and a magnifier.
 - **Take the next photo from the same spot.** The camera view shows an earlier photo over the live picture and says which way to point, turn or step.
 - **Cut, level and match.** The frame is cut to the area that all photos share, or keeps everything with black or white edges. A line drawn along the horizon levels all photos at once. One slider gives them the light of the first photo.
 - **Save** a comparison page (one HTML file with a line to pull), a video from 1 to 60 seconds (time-lapse, wipe or fade), a picture with both photos, a contact sheet on strips of film, or all photos cut alike in a ZIP file. Labels, dates and the number of days can be written into the pictures.

@@ -34,14 +34,28 @@ export function levels(rgba: Uint8ClampedArray, bright = 0.965, dark = 0.015): L
   return { full, paper: Math.max(full + 0.12, reach(bright) - 0.02) };
 }
 
+/** Film grain: small differences in brightness, in quarters of a step. The same every time. */
+function grainOf(count: number, most: number): Int8Array {
+  let seed = 20_24;
+  const next = () => {
+    seed = (Math.imul(seed, 1_664_525) + 1_013_904_223) >>> 0;
+    return seed / 2 ** 32;
+  };
+  return Int8Array.from({ length: count }, () => Math.round((next() - next()) * most));
+}
+let grain: Int8Array | undefined;
+
 /**
  * Turns the pixels into one ink, in place. On paper the result is meant to be
- * multiplied with what lies below; as light it is meant to be added.
+ * multiplied with what lies below; as light it is meant to be added. A little
+ * grain hides the blocks that compression leaves in a clear sky.
  */
 export function tint(rgba: Uint8ClampedArray, { paper, full }: Levels, ink: Colour, light: boolean, strength = 0.95): void {
-  const amount = Float32Array.from({ length: 256 }, (_, value) => Math.max(0, Math.min(1, (paper - value / 255) / (paper - full))) ** 0.9 * strength);
+  grain ??= grainOf(65_521, 14);
+  const amount = Float32Array.from({ length: 1024 }, (_, value) => Math.max(0, Math.min(1, (paper - value / 1020) / (paper - full))) ** 0.9 * strength);
   for (let at = 0; at < rgba.length; at += 4) {
-    const density = amount[(rgba[at] * 54 + rgba[at + 1] * 183 + rgba[at + 2] * 19) >> 8] * (rgba[at + 3] / 255);
+    const bright = ((rgba[at] * 54 + rgba[at + 1] * 183 + rgba[at + 2] * 19) >> 6) + grain[(at >> 2) % grain.length];
+    const density = amount[bright < 0 ? 0 : bright > 1023 ? 1023 : bright] * (rgba[at + 3] / 255);
     for (let one = 0; one < 3; one += 1) rgba[at + one] = light ? ink[one] * density : 255 - (255 - ink[one]) * density;
     rgba[at + 3] = 255;
   }

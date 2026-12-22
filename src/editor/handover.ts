@@ -4,7 +4,7 @@ import type { Place } from "@/engine/geometry";
 import { readKey, removeKey, writeKey } from "@/kit";
 
 const key = "ghostframe.handover";
-export type Handed = { files: File[] } | { samples: { file: string; day: string; place: Place }[] };
+type Handed = { files: File[] } | { samples: { file: string; day: string; place: Place }[] };
 
 export const hand = (value: Handed): Promise<unknown> => writeKey(key, value);
 export async function takeHanded(): Promise<Handed | undefined> {

@@ -262,8 +262,7 @@ a:hover {
   align-items: center;
   gap: 2px 12px;
 }
-.value > label,
-.value > .value-name {
+.value > label {
   font-size: 15px;
   font-weight: 500;
 }
@@ -402,4 +401,14 @@ input[type="range"]:focus-visible {
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+}
+
+/* The kit lists its own two keys twice, the first time without a name. */
+.k-shortcut-groups div:has(> dt:empty),
+.k-shortcut-groups section:not(:has(dt:not(:empty))) {
+  display: none;
+}
+/* While a sheet is open, the place of the scroll bar is as dark as the page below the sheet. */
+html:has(.k-sheet[open]) {
+  background: color-mix(in srgb, #080a10 52%, var(--ground));
 }

@@ -122,6 +122,8 @@ test.describe("the editor", () => {
     await expect(match(page)).toHaveText("?");
     await page.keyboard.press("ControlOrMeta+Shift+z");
     await expect(frames(page).nth(2)).toHaveAccessibleName(/in place$/);
+    await page.getByRole("tabpanel").getByRole("button", { name: "See the result" }).click();
+    await expect(page.getByRole("img", { name: "Preview of the video" })).toBeVisible();
     expect(problems).toEqual([]);
   });
 
@@ -159,7 +161,7 @@ test.describe("the editor", () => {
   test("shows both photos in five ways, with grid and magnifier", async ({ page }) => {
     await open(page);
     await lineUp(page);
-    for (const [key, name] of [["2", "Outlines"], ["3", "See-through"], ["4", "Difference"], ["5", "Blink"]]) {
+    for (const [key, name] of [["2", "Outlines"], ["3", "Fade"], ["4", "Difference"], ["5", "Blink"]]) {
       await page.keyboard.press(key);
       await expect(page.getByRole("radio", { name })).toBeChecked();
       await settle(page, 150);
@@ -177,6 +179,8 @@ test.describe("the editor", () => {
   test("changes the order on the film", async ({ page }) => {
     await open(page);
     await expect(frames(page).nth(3)).toHaveAccessibleName(/January 14, 2024/);
+    // Below the frames the year stands only where a new one begins.
+    await expect(frames(page)).toHaveText(["Jul 9, 2023", "Sep 24", "Oct 22", "Jan 14, 2024", "Apr 21", "Jun 16"]);
     await frames(page).nth(3).focus();
     await page.keyboard.press("Alt+ArrowLeft");
     await expect(frames(page).nth(2)).toHaveAccessibleName(/January 14, 2024/);
@@ -291,7 +295,7 @@ test.describe("what comes out", () => {
   test.beforeEach(async ({ page }) => {
     await open(page);
     await lineUp(page);
-    await page.getByRole("button", { name: "See the result" }).click();
+    await page.locator(".k-toasts").getByRole("button", { name: "See the result" }).click();
   });
   const choose = (page: Page, name: RegExp) => page.getByRole("radio", { name }).check({ force: true });
 
@@ -378,6 +382,10 @@ test.describe("on a phone", () => {
     const problems = watch(page);
     await open(page);
     await shoot(page, "ghostframe-phone-table");
+    // Every tool has a place of its own, the last ones after a swipe.
+    const places = await page.locator(".tools :is(.tool, .icon-button)").evaluateAll((tools) => tools.map((tool) => tool.getBoundingClientRect()).map(({ left, right }) => [left, right]));
+    expect(places.length).toBeGreaterThan(8);
+    for (let index = 1; index < places.length; index += 1) expect(places[index][0]).toBeGreaterThanOrEqual(places[index - 1][1] - 0.5);
     await lineUp(page);
     await settle(page, 300);
     await shoot(page, "ghostframe-phone-aligned");

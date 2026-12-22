@@ -44,7 +44,7 @@ export function shrink(from: Grey, width: number, height: number): Grey {
 }
 
 /** Soft blur. Outside the picture there is nothing, not black. */
-export function blur(data: Float32Array, width: number, height: number, sigma: number): Float32Array {
+function blur(data: Float32Array, width: number, height: number, sigma: number): Float32Array {
   if (sigma <= 0) return data;
   const reach = Math.max(1, Math.ceil(sigma * 2.6));
   const weights = new Float32Array(reach + 1);

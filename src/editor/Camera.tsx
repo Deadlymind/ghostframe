@@ -1,7 +1,7 @@
 "use client";
 // Takes the next photo from the same spot: an earlier one lies over the live
 // picture, and the same search that lines up photos says which way to go.
-import { Aperture, SwitchCamera, X } from "lucide-react";
+import { Aperture, CameraOff, Images, RotateCcw, SwitchCamera, X } from "lucide-react";
 import { type CSSProperties, useCallback, useEffect, useId, useRef, useState } from "react";
 import { type Pen, print } from "@/engine/draw";
 import { Aligner } from "@/engine/aligner";
@@ -20,7 +20,7 @@ import { calm, sharpen, useSize } from "@/ui/size";
 import { useLocale } from "@/use-locale";
 import type { Work } from "./useWork";
 
-type Props = { work: Work; onClose: () => void; onPhoto: (file: File) => void };
+type Props = { work: Work; onClose: () => void; onPhoto: (file: File) => void; onAdd: () => void };
 type Live = { place: Place; score: number };
 
 const directions = (): Record<Way, string> => ({
@@ -42,7 +42,7 @@ function stamp(date = new Date()): string {
 }
 
 /** Mounted while the camera is open. */
-export function Camera({ work, onClose, onPhoto }: Props) {
+export function Camera({ work, onClose, onPhoto, onAdd }: Props) {
   const language = useLocale();
   const id = useId();
   const { project, shelf, selected, sample } = work;
@@ -55,6 +55,8 @@ export function Camera({ work, onClose, onPhoto }: Props) {
   const [device, setDevice] = useState("");
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
   const [problem, setProblem] = useState("");
+  /** Counts how often somebody has asked for the camera. */
+  const [turn, setTurn] = useState(0);
   const [frame, setFrame] = useState<Size | null>(null);
   const [opacity, setOpacity] = useState(42);
   const [guide, setGuide] = useState(selected);
@@ -68,6 +70,7 @@ export function Camera({ work, onClose, onPhoto }: Props) {
   }, []);
   // Closing the dialog itself gives the focus back to the button that opened it.
   const close = useCallback(() => dialog.current?.close(), []);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new turn is another try with the same camera
   useEffect(() => {
     let active = true;
     let mine: MediaStream | null = null;
@@ -94,7 +97,7 @@ export function Camera({ work, onClose, onPhoto }: Props) {
       setStream(null);
       setFrame(null);
     };
-  }, [device]);
+  }, [device, turn]);
   useEffect(() => {
     if (video.current) video.current.srcObject = stream;
   }, [stream]);
@@ -177,9 +180,34 @@ export function Camera({ work, onClose, onPhoto }: Props) {
       </header>
       <div ref={area} className="camera-area">
         {problem ? (
-          <p className="camera-problem" role="alert">
-            {problem}
-          </p>
+          <div className="camera-problem">
+            <CameraOff size={52} strokeWidth={1.75} aria-hidden="true" />
+            <p role="alert">{problem}</p>
+            <div className="camera-ways">
+              <button
+                type="button"
+                className="btn primary big"
+                onClick={() => {
+                  close();
+                  onAdd();
+                }}
+              >
+                <Images size={21} strokeWidth={2} aria-hidden="true" />
+                Add photos
+              </button>
+              <button
+                type="button"
+                className="btn big"
+                onClick={() => {
+                  setProblem("");
+                  setTurn((before) => before + 1);
+                }}
+              >
+                <RotateCcw size={20} strokeWidth={2} aria-hidden="true" />
+                Try again
+              </button>
+            </div>
+          </div>
         ) : (
           <div className="camera-picture" style={frame ? { width, height } : undefined}>
             {!frame && <p className="camera-problem">Waiting for the camera. Your browser may ask whether it is allowed.</p>}
@@ -207,7 +235,7 @@ export function Camera({ work, onClose, onPhoto }: Props) {
           </div>
         )}
       </div>
-      <div className="camera-foot">
+      <div className="camera-foot" hidden={problem !== ""}>
         {photo ? (
           <div className="camera-match" style={{ "--sharp": live?.score ?? 0 } as CSSProperties}>
             <p className="match">

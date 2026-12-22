@@ -7,7 +7,7 @@ import { type Cut, clamp, type Size } from "@/engine/geometry";
 import { cutOf, inOrder, most, type Photo, type Project, ratioOf } from "@/engine/project";
 import type { Shelf } from "@/engine/shelf";
 import { t } from "@/i18n";
-import { nameOf } from "@/output/make";
+import { nameOf, noteOf } from "@/output/make";
 import { Film } from "@/ui/Film";
 import { sharpen } from "@/ui/size";
 import { useLocale } from "@/use-locale";
@@ -122,75 +122,75 @@ export const Strip = memo(function Strip({ project, shelf, selected, states, don
     <Film className="strip" style={{ "--step": `${step}px`, "--high": `${high}px`, "--wide": `${wide}px` } as CSSProperties}>
       {done !== null && <span className="strip-done" style={{ transform: `scaleX(${done})` }} />}
       <div ref={row} className="strip-row" dir="ltr">
-      <div ref={list} className="strip-frames" role="listbox" aria-label={t("Photos")} aria-orientation="horizontal" onKeyDown={keys} data-dragging={drag ? "" : undefined}>
-        {photos.map((photo, index) => {
-          const Icon = icons[state[index]] ?? Check;
-          const name = nameOf(project, index);
-          return (
-            <div
-              key={photo.id}
-              role="option"
-              className="strip-frame"
-              tabIndex={index === selected ? 0 : -1}
-              aria-selected={index === selected}
-              aria-label={t("{number}: {name}, {state}", { number: index + 1, name, state: stateNames()[state[index]] ?? "" })}
-              data-state={state[index]}
-              data-held={drag?.index === index || undefined}
-              style={shift(index) ? { transform: `translateX(${shift(index)}px)` } : undefined}
-              onFocus={() => index !== selected && onSelect(index)}
-              onKeyDown={(event) => {
-                if (event.key === "Delete" || event.key === "Backspace") {
-                  event.preventDefault();
-                  event.stopPropagation();
-                  onRemove(photo.id);
-                  requestAnimationFrame(() => list.current?.querySelector<HTMLElement>("[aria-selected=true]")?.focus({ preventScroll: true }));
-                }
-              }}
-              onPointerDown={(event) => {
-                if (event.button) return;
-                onSelect(index);
-                // On a touch screen a pull scrolls the film. There the panel has buttons to move a photo.
-                if (event.pointerType !== "touch") press.current = { x: event.clientX, index };
-              }}
-              onPointerMove={pull}
-              onPointerUp={release}
-              onPointerCancel={release}
-            >
-              <Picture photo={photo} cut={cut} shelf={shelf} light={index ? project.light : 0} size={size} />
-              <span className="strip-words" data-user-content="" title={name}>
-                <Icon size={14} strokeWidth={2.4} aria-hidden="true" />
-                <span>{nameOf(project, index, true)}</span>
-              </span>
-              {index === selected && (
-                <svg className="grease" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-                  <path d="M20 4.5C48-3.5 90-1 98.5 30c6 40-10 67-48 68.5C12 100-3 78 1.5 45 4.5 15 28 1 64 4" />
-                </svg>
-              )}
-            </div>
-          );
-        })}
-        <span className="strip-needle" aria-hidden="true" />
-      </div>
-      <div ref={more} className="strip-more">
-        {photos.length < most ? (
-          <button type="button" className="strip-button" onClick={onAdd}>
-            <Images size={21} strokeWidth={1.9} aria-hidden="true" />
-            <span>Add photos</span>
+        <div ref={list} className="strip-frames" role="listbox" aria-label={t("Photos")} aria-orientation="horizontal" onKeyDown={keys} data-dragging={drag ? "" : undefined}>
+          {photos.map((photo, index) => {
+            const Icon = icons[state[index]] ?? Check;
+            const name = nameOf(project, index);
+            return (
+              <div
+                key={photo.id}
+                role="option"
+                className="strip-frame"
+                tabIndex={index === selected ? 0 : -1}
+                aria-selected={index === selected}
+                aria-label={t("{number}: {name}, {state}", { number: index + 1, name, state: stateNames()[state[index]] ?? "" })}
+                data-state={state[index]}
+                data-held={drag?.index === index || undefined}
+                style={shift(index) ? { transform: `translateX(${shift(index)}px)` } : undefined}
+                onFocus={() => index !== selected && onSelect(index)}
+                onKeyDown={(event) => {
+                  if (event.key === "Delete" || event.key === "Backspace") {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    onRemove(photo.id);
+                    requestAnimationFrame(() => list.current?.querySelector<HTMLElement>("[aria-selected=true]")?.focus({ preventScroll: true }));
+                  }
+                }}
+                onPointerDown={(event) => {
+                  if (event.button) return;
+                  onSelect(index);
+                  // On a touch screen a pull scrolls the film. There the panel has buttons to move a photo.
+                  if (event.pointerType !== "touch") press.current = { x: event.clientX, index };
+                }}
+                onPointerMove={pull}
+                onPointerUp={release}
+                onPointerCancel={release}
+              >
+                <Picture photo={photo} cut={cut} shelf={shelf} light={index ? project.light : 0} size={size} />
+                <span className="strip-words" data-user-content="" title={name}>
+                  <Icon size={14} strokeWidth={2.4} aria-hidden="true" />
+                  <span>{noteOf(project, index)}</span>
+                </span>
+                {index === selected && (
+                  <svg className="grease" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+                    <path d="M20 4.5C48-3.5 90-1 98.5 30c6 40-10 67-48 68.5C12 100-3 78 1.5 45 4.5 15 28 1 64 4" />
+                  </svg>
+                )}
+              </div>
+            );
+          })}
+          <span className="strip-needle" aria-hidden="true" />
+        </div>
+        <div ref={more} className="strip-more">
+          {photos.length < most ? (
+            <button type="button" className="strip-button" onClick={onAdd}>
+              <Images size={21} strokeWidth={1.9} aria-hidden="true" />
+              <span>Add photos</span>
+            </button>
+          ) : (
+            <p className="strip-full">This roll is full.</p>
+          )}
+          <button type="button" className="strip-button" onClick={onCamera}>
+            <Camera size={21} strokeWidth={1.9} aria-hidden="true" />
+            <span>Camera</span>
           </button>
-        ) : (
-          <p className="strip-full">This roll is full.</p>
-        )}
-        <button type="button" className="strip-button" onClick={onCamera}>
-          <Camera size={21} strokeWidth={1.9} aria-hidden="true" />
-          <span>Camera</span>
-        </button>
-        {!inOrder(project) && (
-          <button type="button" className="strip-button" onClick={onSort}>
-            <CalendarArrowUp size={21} strokeWidth={1.9} aria-hidden="true" />
-            <span>Sort by date</span>
-          </button>
-        )}
-      </div>
+          {!inOrder(project) && (
+            <button type="button" className="strip-button" onClick={onSort}>
+              <CalendarArrowUp size={21} strokeWidth={1.9} aria-hidden="true" />
+              <span>Sort by date</span>
+            </button>
+          )}
+        </div>
       </div>
     </Film>
   );

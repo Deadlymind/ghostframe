@@ -4,7 +4,7 @@ import "./ring.css";
 // picture. The pale one belongs to the first photo, the red one to the second.
 // When both lie on top of each other, the photos do too.
 
-export const ringSize = 132;
+const ringSize = 132;
 
 /** `kind` first is only drawn; the second one can be held. */
 export function RingMark({ kind }: { kind: "first" | "second" }) {

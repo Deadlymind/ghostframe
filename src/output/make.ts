@@ -10,7 +10,7 @@ import { makeVideo, type Work } from "@/engine/video";
 import { pack } from "@/engine/zip";
 import { locale, rtl, t } from "@/i18n";
 import { fileName } from "@/kit";
-import { dayText, letters, wordsFor } from "./words";
+import { dayNote, dayText, letters, wordsFor } from "./words";
 
 /** The photo that is compared with the first one. */
 export const comparedWith = (project: Project, selected: number): number => (project.photos.length < 2 ? 0 : clamp(selected, 1, project.photos.length - 1));
@@ -53,7 +53,7 @@ export function sizeOf(project: Project): Size {
 
 // ---------------------------------------------------------------- drawing
 
-export type Scene = { project: Project; cut: Cut; ground: string; layer: (index: number) => Layer | undefined; words: Words[]; letters: Letters };
+type Scene = { project: Project; cut: Cut; ground: string; layer: (index: number) => Layer | undefined; words: Words[]; letters: Letters };
 /** Everything needed to draw, with the pictures from wherever the caller has them. */
 export function sceneOf(project: Project, layer: Scene["layer"], compared = isCompared(project)): Scene {
   return { project, cut: cutOf(project).cut, ground: paper[project.frame.border], layer, words: project.photos.map((_, index) => wordsFor(project, index, compared)), letters: letters() };
@@ -79,7 +79,7 @@ export function drawWipe(c: Pen, { width, height }: Size, scene: Scene, other: n
 }
 
 /** One photo turning into another. */
-export function drawMelt(c: Pen, { width, height }: Size, scene: Scene, from: number, to: number, blend: number): void {
+function drawMelt(c: Pen, { width, height }: Size, scene: Scene, from: number, to: number, blend: number): void {
   const one = scene.layer(from);
   const two = scene.layer(to);
   if (!one || !two) return;
@@ -100,7 +100,7 @@ export function drawVideo(c: Pen, size: Size, scene: Scene, other: number, progr
   else drawWipe(c, size, scene, other, 1 - sway(progress, output.back));
 }
 /** The photos a moment of the video needs. */
-export function neededAt(project: Project, other: number, progress: number): number[] {
+function neededAt(project: Project, other: number, progress: number): number[] {
   if (project.output.move !== "steps") return [0, other];
   const { from, to } = steps(progress, project.photos.length, project.output.soft, project.output.back);
   return from === to ? [from] : [from, to];
@@ -275,7 +275,12 @@ export async function makeStill(job: Omit<Job, "split">, progress: number): Prom
 }
 
 /** A few words about a photo for lists and screen readers. */
-export const nameOf = (project: Project, index: number, short = false): string => {
+export const nameOf = (project: Project, index: number): string => {
   const photo = project.photos[index];
-  return photo ? photo.label || dayText(photo.day, locale(), short) || photo.name || t("Photo {number}", { number: index + 1 }) : "";
+  return photo ? photo.label || dayText(photo.day) || photo.name || t("Photo {number}", { number: index + 1 }) : "";
+};
+/** The same in as few letters as possible, for below a small picture. */
+export const noteOf = (project: Project, index: number): string => {
+  const photo = project.photos[index];
+  return photo?.label || dayNote(photo?.day ?? "", project.photos[index - 1]?.day) || nameOf(project, index);
 };

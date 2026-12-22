@@ -89,7 +89,7 @@ export function corners(size: Size, place: Place): Spot[] {
   ].map((spot) => onto(place, spot));
 }
 
-export const limits = { shift: 1.5, scale: [0.2, 5] } as const;
+const limits = { shift: 1.5, scale: [0.2, 5] } as const;
 /** Keeps a placement where a person can still find the photo. */
 export function sane(place: Place): Place {
   const number = (value: number, otherwise: number) => (Number.isFinite(value) ? value : otherwise);

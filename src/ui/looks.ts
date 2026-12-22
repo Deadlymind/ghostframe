@@ -7,9 +7,9 @@ import { inkOf } from "./size";
 
 export const looks = ["inks", "lines", "through", "difference", "blink"] as const;
 export type Look = (typeof looks)[number];
-export const lookNames: Record<Look, string> = { inks: "Two inks", lines: "Outlines", through: "See-through", difference: "Difference", blink: "Blink" };
+export const lookNames: Record<Look, string> = { inks: "Two inks", lines: "Outlines", through: "Fade", difference: "Difference", blink: "Blink" };
 
-export type Exposure = {
+type Exposure = {
   look: Look;
   first: Layer;
   /** The photo that is being moved. Missing while only the first one is looked at. */

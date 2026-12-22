@@ -88,7 +88,7 @@ export function wipe(c: Pen, cut: Cut, width: number, height: number, before: La
   c.fillRect(x - wide / 2, 0, wide, height);
 }
 
-export type Corner = "start" | "end";
+type Corner = "start" | "end";
 /** Words burned into a lower corner: a dark label that is readable on snow and on soil. */
 export function burn(c: Pen, width: number, height: number, { main, note }: Words, corner: Corner, { family, rtl }: Letters, alpha = 1, room = width): void {
   if ((!main && !note) || alpha <= 0) return;
