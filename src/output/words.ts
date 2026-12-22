@@ -1,0 +1,29 @@
+// What gets written into the pictures, in the language of the page.
+import { locale, rtl, t } from "@/i18n";
+import type { Letters, Words } from "@/engine/draw";
+import { daysBetween } from "@/engine/exif";
+import type { Project } from "@/engine/project";
+
+/** 14 July 2024, as people write it in this language. */
+export function dayText(day: string, language = locale()): string {
+  return day ? new Intl.DateTimeFormat(language, { dateStyle: "long", timeZone: "UTC" }).format(new Date(`${day}T00:00:00Z`)) : "";
+}
+export function monthText(day: string, language = locale()): string {
+  return new Intl.DateTimeFormat(language, { month: "long", timeZone: "UTC" }).format(new Date(`${day}T00:00:00Z`));
+}
+
+/** The words for one photo. `compared` means that two photos stand next to each other as before and after. */
+export function wordsFor(project: Project, index: number, compared: boolean): Words {
+  const { photos, output } = project;
+  const photo = photos[index];
+  if (!photo) return { main: "", note: "" };
+  const main = output.words ? photo.label || (compared ? t(index ? "After" : "Before") : "") : "";
+  const first = photos.find((one) => one.day)?.day ?? "";
+  const passed = output.count ? daysBetween(first, photo.day) : null;
+  const notes = [output.days ? dayText(photo.day) : "", passed === null ? "" : t("Day {number}", { number: (passed + 1).toLocaleString(locale()) })];
+  return { main, note: notes.filter(Boolean).join(", ") };
+}
+
+/** The typeface of the page, for words that are drawn. */
+export const letters = (): Letters => ({ family: getComputedStyle(document.body).fontFamily || "sans-serif", rtl: rtl() });
+export const yearText = (day: string, language = locale()): string => new Intl.DateTimeFormat(language, { year: "numeric", timeZone: "UTC" }).format(new Date(`${day}T00:00:00Z`));

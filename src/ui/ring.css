@@ -1,0 +1,16 @@
+/* Register marks, as printers put them on every colour of a picture. */
+.ring-mark {
+  overflow: visible;
+}
+.ring-mark :is(circle, path) {
+  fill: none;
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+}
+.ring-first :is(circle, path) {
+  stroke: var(--first);
+}
+.ring-second :is(circle, path) {
+  stroke: var(--second);
+  stroke-width: 3;
+}

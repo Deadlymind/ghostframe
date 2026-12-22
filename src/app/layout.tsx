@@ -1,27 +1,36 @@
-import { LanguageRuntime } from "./language";
-import type { Metadata } from "next";
-import "@fontsource-variable/dm-sans/index.css";
-import "@fontsource-variable/space-grotesk/index.css";
-import "./globals.css";
-import { product as p } from "./product";
+import type { Metadata, Viewport } from "next";
+import { Geologica } from "next/font/google";
+import { Arrive } from "@/kit/Arrive";
 import { Shell } from "./chrome";
+import { LanguageRuntime } from "./language";
+import { card, product } from "./product";
+import "./globals.css";
+
+/** SHRP cuts the corners of the letters: soft while two photos do not match, sharp when they do. */
+const geologica = Geologica({ subsets: ["latin"], axes: ["SHRP", "CRSV", "slnt"], display: "swap", variable: "--geologica" });
+
+const title = `${product.name} — ${product.headline.replace(/\.$/, "")}`;
 export const metadata: Metadata = {
-  metadataBase: new URL(p.url),
-  title: p.name + " — " + p.headline.replace(/\.$/, ""),
-  description: p.guide,
+  metadataBase: new URL(product.url),
+  title,
+  description: product.guide,
   alternates: { canonical: "/" },
-  openGraph: {
-    title: p.name,
-    description: p.headline,
-    url: p.url,
-    type: "website",
-  },
-  twitter: { card: "summary_large_image" },
+  icons: { icon: [{ url: "/icon.svg", type: "image/svg+xml", sizes: "any" }], apple: "/icons/apple.png" },
+  openGraph: { title, description: product.guide, url: product.url, siteName: product.name, type: "website", images: [card] },
+  twitter: { card: "summary_large_image", images: [card.url] },
 };
+export const viewport: Viewport = {
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#e8e6e4" },
+    { media: "(prefers-color-scheme: dark)", color: "#1f0a0d" },
+  ],
+};
+
 export default function Layout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html lang="en" className={geologica.variable} suppressHydrationWarning>
       <body>
+        <Arrive />
         <Shell>{children}</Shell>
         <LanguageRuntime />
       </body>

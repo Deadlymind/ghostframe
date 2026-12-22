@@ -1,0 +1,466 @@
+"use client";
+// The first screen is the product at work: two exposures of the same place, one
+// of them out of register. The headline is exposed twice as well.
+import { Images, RotateCcw, ScanSearch } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { type CSSProperties, type KeyboardEvent, type PointerEvent, useCallback, useEffect, useId, useRef, useState } from "react";
+import { hand } from "@/editor/handover";
+import { Aligner } from "@/engine/aligner";
+import { type Layer, lay } from "@/engine/draw";
+import { luma } from "@/engine/features";
+import { onto, type Place, type Spot, still } from "@/engine/geometry";
+import { colour, levels } from "@/engine/ink";
+import { gauge, meter } from "@/engine/score";
+import { accepted, inked } from "@/engine/shelf";
+import { t } from "@/i18n";
+import { toast, useCommands, useIntake } from "@/kit";
+import { monthText } from "@/output/words";
+import { nudge, useGrip } from "@/ui/grip";
+import { RingMark } from "@/ui/Ring";
+import { calm, inkOf, sharpen, useSize } from "@/ui/size";
+import { useLocale } from "@/use-locale";
+import { iris } from "./iris";
+import { pixelsOf, sample, sizeOf } from "./sample";
+
+const first = { file: "hero-july", day: "2023-07-14" };
+const second = { file: "hero-january", day: "2024-01-14" };
+/** How the second photo lies there at the beginning. */
+const apart: Place = { x: 0.052, y: -0.024, scale: 1.07, angle: -4.6 };
+/** The register mark sits on the house, on both photos. */
+const mark: Spot = { x: -0.052, y: 0.058 };
+/** From here on the last few pixels are done for you. */
+const enough = 95.5;
+
+type State = "loading" | "apart" | "searching" | "matched";
+type Look = { width: number; height: number; k: number; x: number; y: number };
+/** How the photo fills the stage: its sky behind the headline, the house in view on a phone. */
+function lookAt({ width, height }: { width: number; height: number }): Look {
+  const [across, down] = [0.83205, 0.5547];
+  const k = Math.max(width / across, height / down);
+  const [fx, fy] = width < height * 1.1 ? [0.64, 1] : [0.5, 0.88];
+  return { width, height, k, x: (across * k) / 2 - (across * k - width) * fx, y: (down * k) / 2 - (down * k - height) * fy };
+}
+
+type Pictures = { layers: [Layer, Layer]; score: (place: Place) => number };
+
+export function Hero() {
+  const language = useLocale();
+  const router = useRouter();
+  const hint = useId();
+  const root = useRef<HTMLElement>(null);
+  const stage = useRef<HTMLDivElement>(null);
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const title = useRef<HTMLHeadingElement>(null);
+  const ring = useRef<HTMLDivElement>(null);
+  const pictures = useRef<Pictures | null>(null);
+  const inks = useRef<{ key: string; layers: [Layer, Layer]; ground: string; meet: GlobalCompositeOperation } | null>(null);
+  const place = useRef<Place>(still);
+  const strength = useRef(0);
+  const shutter = useRef(1);
+  const colours = useRef(false);
+  const split = useRef(0.5);
+  const run = useRef(0);
+  const aligner = useRef<Aligner | null>(null);
+  const size = useSize(stage);
+  const [state, setState] = useState<State>("loading");
+  const [score, setScore] = useState(0);
+  const [line, setLine] = useState(50);
+  const [progress, setProgress] = useState(0);
+  const [missing, setMissing] = useState(false);
+
+  const draw = useCallback(() => {
+    const target = canvas.current;
+    const box = stage.current;
+    const c = target?.getContext("2d");
+    if (!target || !box || !c || !box.clientWidth) return;
+    const look = lookAt({ width: box.clientWidth, height: box.clientHeight });
+    const scale = sharpen(target, look);
+    const ink = inkOf(box);
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.globalCompositeOperation = "source-over";
+    c.globalAlpha = 1;
+    c.fillStyle = ink.ground;
+    c.fillRect(0, 0, target.width, target.height);
+    const source = pictures.current;
+    if (source) {
+      const scene = () => c.setTransform(look.k * scale, 0, 0, look.k * scale, look.x * scale, look.y * scale);
+      if (colours.current) {
+        const [before, after] = source.layers;
+        scene();
+        lay(c, { ...after, place: place.current });
+        c.save();
+        c.setTransform(1, 0, 0, 1, 0, 0);
+        c.beginPath();
+        c.rect(0, 0, target.width * split.current, target.height);
+        c.clip();
+        scene();
+        lay(c, before);
+        c.restore();
+      } else {
+        const key = `${ink.first} ${ink.second}`;
+        if (inks.current?.key !== key) {
+          const light = ink.meet === "lighter";
+          const sky = (rgba: Uint8ClampedArray) => levels(rgba, 0.6);
+          const make = (layer: Layer, hex: string): Layer => ({ ...layer, image: inked(layer.image, { width: 1600, height: Math.round((1600 * layer.size.height) / layer.size.width) }, { colour: colour(hex), light, levels: sky, strength: light ? 0.9 : 0.94 }) });
+          inks.current = { key, layers: [make(source.layers[0], ink.first), make(source.layers[1], ink.second)], ground: ink.ground, meet: ink.meet };
+        }
+        c.globalCompositeOperation = ink.meet;
+        c.globalAlpha = strength.current;
+        scene();
+        lay(c, inks.current.layers[0]);
+        lay(c, { ...inks.current.layers[1], place: place.current });
+        c.globalCompositeOperation = "source-over";
+        c.globalAlpha = 1;
+      }
+    }
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    iris(c, target.width, target.height, shutter.current);
+
+    // The marks and the second copy of the headline move exactly like the photo.
+    const { x, y, scale: zoom, angle } = place.current;
+    const pin = onto(place.current, mark);
+    const style = root.current?.style;
+    style?.setProperty("--base-x", `${look.x + mark.x * look.k}px`);
+    style?.setProperty("--base-y", `${look.y + mark.y * look.k}px`);
+    style?.setProperty("--pin-x", `${look.x + pin.x * look.k}px`);
+    style?.setProperty("--pin-y", `${look.y + pin.y * look.k}px`);
+    style?.setProperty("--pin", `rotate(${angle}deg) scale(${zoom})`);
+    if (title.current) {
+      style?.setProperty("--copy-origin", `${look.x - title.current.offsetLeft}px ${look.y - title.current.offsetTop}px`);
+      style?.setProperty("--copy", `translate(${x * look.k}px, ${y * look.k}px) rotate(${angle}deg) scale(${zoom})`);
+    }
+  }, []);
+
+  /** Moves the photo there, measures how well it fits, and shows both. */
+  const put = useCallback(
+    (next: Place) => {
+      place.current = next;
+      const value = pictures.current ? pictures.current.score(next) : 0;
+      root.current?.style.setProperty("--sharp", String(Math.round(value)));
+      setScore(value);
+      draw();
+      return value;
+    },
+    [draw],
+  );
+
+  /** One animation at a time; starting another one stops it. */
+  const animate = useCallback((long: number, step: (t: number) => void): Promise<boolean> => {
+    run.current += 1;
+    const mine = run.current;
+    return new Promise((resolve) => {
+      if (calm() || long <= 0) {
+        step(1);
+        resolve(true);
+        return;
+      }
+      const began = performance.now();
+      const tick = (now: number) => {
+        if (mine !== run.current) return resolve(false);
+        const t = Math.min(1, Math.max(0, now - began) / long);
+        step(t);
+        if (t < 1) requestAnimationFrame(tick);
+        else resolve(true);
+      };
+      requestAnimationFrame(tick);
+    });
+  }, []);
+  const glide = useCallback(
+    (to: Place, long: number) => {
+      const from = place.current;
+      return animate(long, (t) => {
+        const e = 1 - (1 - t) ** 3;
+        put({ x: from.x + (to.x - from.x) * e, y: from.y + (to.y - from.y) * e, scale: from.scale + (to.scale - from.scale) * e, angle: from.angle + (to.angle - from.angle) * e });
+      });
+    },
+    [animate, put],
+  );
+
+  const develop = useCallback(async () => {
+    const [before, after] = await Promise.all([sample(first.file), sample(second.file)]);
+    const layers: [Layer, Layer] = [
+      { image: before, size: sizeOf(before), place: still },
+      { image: after, size: sizeOf(after), place: still },
+    ];
+    const [a, b] = layers.map((layer) => {
+      const small = pixelsOf(layer.image, layer.size, 360);
+      return meter(luma(small.data, small.width, small.height), layer.size);
+    });
+    pictures.current = { layers, score: gauge(a, b, still) };
+    // The one big moment: the print develops in place, then slips.
+    put(calm() ? apart : still);
+    await animate(420, (t) => {
+      strength.current = t;
+      draw();
+    });
+    setState("apart");
+    await glide(apart, 620);
+  }, [animate, draw, glide, put]);
+
+  useEffect(() => {
+    setMissing(false);
+    develop().catch(() => setMissing(true));
+    return () => {
+      run.current += 1;
+      aligner.current?.close();
+      aligner.current = null;
+    };
+  }, [develop]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new size needs a new drawing
+  useEffect(draw, [draw, size]);
+  useEffect(() => {
+    // The theme is a class on the root element.
+    const observer = new MutationObserver(draw);
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+    return () => observer.disconnect();
+  }, [draw]);
+
+  const shut = useCallback(async () => {
+    setState("matched");
+    if (!(await animate(190, (t) => {
+      shutter.current = 1 - t * t;
+      draw();
+    }))) return;
+    colours.current = true;
+    split.current = 0.5;
+    setLine(50);
+    await animate(300, (t) => {
+      shutter.current = 1 - (1 - t) ** 2;
+      draw();
+    });
+  }, [animate, draw]);
+
+  const settle = useCallback(async () => {
+    if (!pictures.current || pictures.current.score(place.current) < enough) return;
+    await glide(still, 160);
+    await shut();
+  }, [glide, shut]);
+
+  const takeApart = () => {
+    colours.current = false;
+    shutter.current = 1;
+    setState("apart");
+    void glide(apart, 420);
+  };
+
+  const search = async () => {
+    const source = pictures.current;
+    if (!source || state !== "apart") return;
+    setState("searching");
+    setProgress(0);
+    try {
+      aligner.current ??= new Aligner();
+      const [before, after] = source.layers;
+      void aligner.current.learn(first.file, before.image, before.size);
+      void aligner.current.learn(second.file, after.image, after.size);
+      const { match } = await aligner.current.align(first.file, second.file, "usual", setProgress);
+      if (await glide(match.place, 520)) await shut();
+    } catch {
+      setState("apart");
+      toast.error(t("The alignment stopped."), { description: t("Try again, or move the photo by hand.") });
+    }
+  };
+
+  const spot = (x: number, y: number): Spot => {
+    const box = stage.current;
+    if (!box) return { x: 0, y: 0 };
+    const edge = box.getBoundingClientRect();
+    const look = lookAt({ width: box.clientWidth, height: box.clientHeight });
+    return { x: (x - edge.left - look.x) / look.k, y: (y - edge.top - look.y) / look.k };
+  };
+  const grip = useGrip({
+    spot,
+    place: () => place.current,
+    pivot: () => onto(place.current, mark),
+    begin: () => {
+      run.current += 1;
+    },
+    change: put,
+    end: () => void settle(),
+  });
+  const free = state === "apart";
+  const grab = (event: PointerEvent, part: "move" | "turn") => {
+    event.stopPropagation();
+    grip[part].onPointerDown(event);
+    // From now on the keys belong to the photo.
+    ring.current?.focus({ preventScroll: true });
+    event.preventDefault();
+  };
+
+  const press = (event: KeyboardEvent) => {
+    if (!free || !stage.current) return;
+    const look = lookAt({ width: stage.current.clientWidth, height: stage.current.clientHeight });
+    const next = nudge(event, place.current, onto(place.current, mark), 2 / look.k);
+    if (!next) return;
+    event.preventDefault();
+    run.current += 1;
+    put(next);
+  };
+
+  const intake = useIntake({
+    accept: accepted,
+    multiple: true,
+    dropText: t("Drop to line them up"),
+    onFiles: async (files) => {
+      try {
+        await hand({ files });
+        router.push("/editor/");
+      } catch {
+        toast.error(t("This browser does not let the page keep files."), { description: t("Open the editor and add your photos there.") });
+      }
+    },
+  });
+  const takeAlong = async () => {
+    await hand({ samples: [{ ...first, place: still }, { ...second, place: place.current }] }).catch(() => undefined);
+    router.push("/editor/");
+  };
+  useCommands([
+    { id: "add", title: t("Line up your own photos"), group: t("Photos"), keys: "mod+o", run: intake.pick },
+    { id: "align", title: t("Let it align itself"), group: t("Photos"), run: () => void search(), when: free },
+  ]);
+
+  const shown = Math.round(score);
+  const matched = state === "matched";
+  const [july, january] = [monthText(first.day, language), monthText(second.day, language)];
+  return (
+    <section ref={root} className="hero" data-state={state} aria-labelledby="hero-title" style={{ "--sharp": 0 } as CSSProperties}>
+      {intake.field}
+      <div
+        ref={stage}
+        className="hero-stage"
+        onPointerDown={(event) => {
+          if (free && event.pointerType !== "touch") grab(event, "move");
+        }}
+        onPointerMove={grip.move.onPointerMove}
+        onPointerUp={grip.move.onPointerUp}
+        onPointerCancel={grip.move.onPointerCancel}
+      >
+        <canvas ref={canvas} aria-hidden="true" />
+        <div className="hero-copy" aria-hidden="true" data-user-content="">
+          <span>{t("Before and after, lined up.")}</span>
+        </div>
+        <h1 id="hero-title" ref={title}>
+          Before and after, lined up.
+        </h1>
+        {!matched && (
+          <>
+            <div className="hero-mark hero-mark-first">
+              <RingMark kind="first" />
+            </div>
+            <div
+              ref={ring}
+              className="hero-mark hero-mark-second"
+              role="application"
+              // biome-ignore lint/a11y/noNoninteractiveTabindex: this is a control of its own, moved with the arrow keys
+              tabIndex={0}
+              aria-label="Red photo"
+              aria-describedby={hint}
+              onKeyDown={press}
+              onKeyUp={() => {
+                if (free) void settle();
+              }}
+              onPointerDown={(event) => {
+                if (free) grab(event, "move");
+              }}
+            >
+              <RingMark kind="second" />
+              <span
+                className="hero-knob"
+                onPointerDown={(event) => {
+                  if (free) grab(event, "turn");
+                }}
+              />
+            </div>
+          </>
+        )}
+        {matched && (
+          <div className="hero-wipe" dir="ltr" style={{ "--line": `${line}%` } as CSSProperties}>
+            <span className="hero-line" aria-hidden="true" />
+            <span className="hero-month" data-user-content="" data-gone={line < 16 || undefined}>
+              {july}
+            </span>
+            <span className="hero-month" data-user-content="" data-gone={line > 84 || undefined}>
+              {january}
+            </span>
+            <input
+              type="range"
+              min={0}
+              max={100}
+              step={0.5}
+              value={line}
+              aria-label={t("Line between the photos")}
+              aria-valuetext={t("{percent} {name}", { percent: `${Math.round(line)} %`, name: july })}
+              onChange={(event) => {
+                const next = Number(event.target.value);
+                split.current = next / 100;
+                setLine(next);
+                draw();
+              }}
+            />
+          </div>
+        )}
+      </div>
+
+      <div className="console">
+        <span className="console-rail" aria-hidden="true" />
+        <p className="console-score">
+          <span>Match</span> <strong className="figures">{shown.toLocaleString(language)}</strong>
+        </p>
+        <p className="unseen" id={hint}>
+          {t("Arrow keys move it, comma and full stop turn it, plus and minus change its size. With Shift the steps are larger.")}
+        </p>
+        <p className="console-hint">
+          {missing
+            ? t("The sample photos did not load. You can still line up your own.")
+            : state === "searching"
+              ? t("Trying every turn and size: {percent} %", { percent: Math.round(progress * 100) })
+              : matched
+                ? t("They match. Pull the line to go from {first} to {second}.", { first: july, second: january })
+                : t("Drag the red photo until both are one. Pull the knob on its ring to turn it.")}
+        </p>
+        <div className="console-actions">
+          {matched ? (
+            <>
+              <button type="button" className="btn plain" onClick={takeApart}>
+                <RotateCcw size={18} strokeWidth={2} aria-hidden="true" />
+                Take them apart
+              </button>
+              <button type="button" className="btn" onClick={() => void takeAlong()}>
+                Open this in the editor
+              </button>
+            </>
+          ) : (
+            <button type="button" className="btn" aria-disabled={!free} onClick={() => void search()}>
+              <ScanSearch size={19} strokeWidth={2} aria-hidden="true" />
+              Let it align itself
+            </button>
+          )}
+          <button type="button" className="btn primary" onClick={intake.pick}>
+            <Images size={19} strokeWidth={2} aria-hidden="true" />
+            Line up your own photos
+          </button>
+        </div>
+      </div>
+      <Spoken score={shown} matched={matched} />
+    </section>
+  );
+}
+
+/** Says the score once the photo has come to rest. */
+function Spoken({ score, matched }: { score: number; matched: boolean }) {
+  const [text, setText] = useState("");
+  const early = useRef(true);
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      // The first number is on screen anyway. Only changes are worth saying.
+      if (early.current) early.current = false;
+      else setText(matched ? t("The photos match.") : t("Match {score}", { score }));
+    }, 900);
+    return () => clearTimeout(timer);
+  }, [score, matched]);
+  return (
+    <p className="unseen" aria-live="polite">
+      {text}
+    </p>
+  );
+}

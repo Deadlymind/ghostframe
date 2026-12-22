@@ -1,19 +1,22 @@
-import { Launch } from "./pages";
-export const metadata = {
-  title: { absolute: "Page not found · GhostFrame" },
-  robots: { index: false },
-};
+import type { Metadata } from "next";
+import { Title } from "@/ui/Title";
+import "./article.css";
+
+export const metadata: Metadata = { title: { absolute: "Page not found · GhostFrame" }, robots: { index: false } };
+
 export default function NotFound() {
   return (
-    <section className="site-article">
-      <span className="eyebrow">404</span>
-      <h1>Page not found</h1>
-      <div className="site-links">
-        <Launch />
-        <a href="/" className="btn">
+    <article className="article lost">
+      <Title apart>Page not found</Title>
+      <p className="lead">This address does not line up with any page here. It may have a typing mistake in it, or the page has moved.</p>
+      <p className="article-actions">
+        <a href="/editor/" className="btn primary big">
+          Open the editor
+        </a>
+        <a href="/" className="btn big">
           Home
         </a>
-      </div>
-    </section>
+      </p>
+    </article>
   );
 }
