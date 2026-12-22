@@ -168,7 +168,7 @@ function Panel({ work, tab, setTab, saving, levelling, onLevel, onAdd }: PanelPr
       <div ref={body} className="panel-body" role="tabpanel" id={`${id}-body`} aria-labelledby={`${id}-${tab}`}>
         {tab === "align" ? (
           <>
-            <Console work={work} onAdd={onAdd} />
+            <Console work={work} onAdd={onAdd} onResult={() => setTab("output")} />
             <AlignPanel work={work} />
           </>
         ) : (

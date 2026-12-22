@@ -11,7 +11,7 @@ import { calm, sharpen, useSize } from "@/ui/size";
 
 /** Where the September photo really belongs, and then a little beside it. */
 const right = inverse({ x: -0.05 / 1.803, y: 0.03 / 1.803, scale: 1.06, angle: 2.6 });
-const nearly: Place = { ...right, x: right.x + 0.011, y: right.y - 0.004 };
+const nearly: Place = { ...right, x: right.x + 0.034, y: right.y - 0.013 };
 
 const about: Record<Look, string> = {
   inks: "Best for the start. Red edges show where the second photo is, and which way it has to go.",

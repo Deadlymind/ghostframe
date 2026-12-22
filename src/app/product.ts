@@ -25,5 +25,5 @@ export function pageMetadata(path: string, label: string, description: string = 
     openGraph: { title, description, url: path, siteName: product.name, type: "website", images: [card] },
   };
 }
-/** The picture that shows up when somebody shares a link. Drawn by scripts/social.mjs. */
+/** The picture that shows up when somebody shares a link. Drawn from e2e/social-card.html. */
 export const card = { url: "/social/en.png", width: 1200, height: 630, alt: `${product.name}: ${product.headline}` } as const;

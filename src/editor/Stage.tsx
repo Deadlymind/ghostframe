@@ -20,13 +20,13 @@ export type View = { zoom: number; x: number; y: number };
 export const wholeView: View = { zoom: 1, x: 0, y: 0 };
 export const zoomLimits = [0.5, 8] as const;
 
-/** The part of the scene that fills the stage. */
+/** The part of the scene that fills the stage, with a little room around the first photo. */
 function viewOf(size: Size, first: Size, { zoom, x, y }: View): Cut {
   const [hx, hy] = half(first);
-  const k = Math.min(size.width / (hx * 2.04), size.height / (hy * 2.04)) * zoom;
+  const room = size.width < 700 ? 16 : 32;
+  const k = Math.max(1, Math.min((size.width - room) / (hx * 2), (size.height - room) / (hy * 2))) * zoom;
   return { x, y, angle: 0, width: size.width / k, height: size.height / k };
 }
-const lensSize = 176;
 const lensPower = 4;
 
 type Props = {
@@ -62,6 +62,7 @@ export function Stage({ work, desk, setDesk, centre }: Props) {
   const { cut } = useMemo(() => cutOf(project), [project]);
   const pinOf = useCallback((id: string): Spot => pins.current.get(id) ?? { x: 0, y: 0 }, []);
   const showLens = lens || touching;
+  const lensSize = size.width < 700 ? 124 : 176;
 
   const paint = useCallback(
     (place: Place) => {
@@ -82,6 +83,9 @@ export function Stage({ work, desk, setDesk, centre }: Props) {
       const exposure = { look, ...layers, tray, opacity, on };
       expose(c, target, seen, exposure, element);
 
+      // On colours the lines need an edge of their own. Where equal parts turn black, only pale ones can be seen.
+      const pale = look === "difference" ? "#f6edea" : ink.first;
+      const edge = tray ? null : look === "difference" ? "#0b0304" : ink.ground;
       const at = ({ x, y }: Spot): [number, number] => [((x - seen.x) / seen.width + 0.5) * size.width, ((y - seen.y) / seen.height + 0.5) * size.height];
       c.save();
       c.setTransform(scale, 0, 0, scale, 0, 0);
@@ -94,10 +98,10 @@ export function Stage({ work, desk, setDesk, centre }: Props) {
         c.lineWidth = 1.5;
         c.stroke();
       };
-      outline(first, still, ink.first, 0.45);
+      outline(first, still, pale, 0.45);
       if (second) outline(second, place, ink.second, 0.9);
       c.globalAlpha = 1;
-      guides(c, cut, at, ink.first, grid);
+      guides(c, cut, at, pale, edge, grid);
       c.restore();
 
       const style = element.style;
@@ -133,7 +137,7 @@ export function Stage({ work, desk, setDesk, centre }: Props) {
       g.stroke();
       g.restore();
     },
-    [shelf, first, second, project.light, size, seen, cut, look, opacity, on, grid, best, pinOf, centre],
+    [shelf, first, second, project.light, size, seen, cut, look, opacity, on, grid, best, pinOf, centre, lensSize],
   );
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new pin or an opened magnifier needs a new drawing
@@ -218,6 +222,7 @@ export function Stage({ work, desk, setDesk, centre }: Props) {
     if (event.pointerType === "touch") setTouching(true);
     if (!grip.held()) held.current = second.place;
     grip[part].onPointerDown(event);
+    ring.current?.setAttribute("data-by-hand", "");
     ring.current?.focus({ preventScroll: true });
     if (event.pointerType !== "touch") event.preventDefault();
   };
@@ -307,6 +312,8 @@ export function Stage({ work, desk, setDesk, centre }: Props) {
             tabIndex={0}
             aria-label={t("Move {name}", { name: nameOf(project, selected) })}
             aria-describedby={hint}
+            onKeyDown={(event) => event.currentTarget.removeAttribute("data-by-hand")}
+            onBlur={(event) => event.currentTarget.removeAttribute("data-by-hand")}
             onPointerDown={(event) => grab(event, "move")}
           >
             <RingMark kind="second" />
@@ -322,8 +329,8 @@ export function Stage({ work, desk, setDesk, centre }: Props) {
   );
 }
 
-/** The corners of what will be cut out, and on request a grid inside. */
-function guides(c: Pen, cut: Cut, at: (spot: Spot) => [number, number], ink: string, grid: boolean): void {
+/** The corners of what will be cut out, and on request a grid inside. `edge` is the colour around the lines, if they need one. */
+function guides(c: Pen, cut: Cut, at: (spot: Spot) => [number, number], ink: string, edge: string | null, grid: boolean): void {
   const turn = radians(cut.angle);
   const point = (u: number, v: number): [number, number] => {
     const x = (u - 0.5) * cut.width;
@@ -356,6 +363,13 @@ function guides(c: Pen, cut: Cut, at: (spot: Spot) => [number, number], ink: str
     c.moveTo(...point(u + (u ? -across : across), v));
     c.lineTo(...point(u, v));
     c.lineTo(...point(u, v + (v ? -down : down)));
+  }
+  if (edge) {
+    c.strokeStyle = edge;
+    c.lineWidth = 6;
+    c.stroke();
+    c.strokeStyle = ink;
+    c.lineWidth = 3;
   }
   c.stroke();
 }

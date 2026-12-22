@@ -386,6 +386,12 @@
   background: #1f0a0d;
 }
 
+/* Messages lie on the picture, not on the film and not on the button that saves. */
+body:has(.editor .strip) .k-toasts {
+  bottom: 164px;
+  inset-inline: 86px 356px;
+}
+
 /* ---------------------------------------------------------------- the panel */
 .panel {
   grid-area: panel;
@@ -540,8 +546,13 @@
 }
 .choice-two label {
   justify-content: flex-start;
+  gap: 6px;
   min-height: 40px;
+  padding-inline: 8px 2px;
   text-align: start;
+}
+.panel-body > .aside {
+  padding-block-end: 16px;
 }
 .choice svg {
   flex: none;
@@ -637,7 +648,10 @@
 }
 .foot .btn.big {
   min-height: 52px;
-  padding-inline: 16px;
+  padding-inline: 12px;
+}
+.foot .foot-main {
+  font-size: 17px;
 }
 .foot > :is(.foot-main, .foot-making) {
   flex: 1;
@@ -673,7 +687,10 @@
   grid-template-rows: minmax(0, 1fr) auto;
   min-width: 0;
   min-height: 0;
-  padding: 16px 18px 0 6px;
+  padding: 16px 18px 16px 6px;
+}
+.preview:has(.transport) {
+  padding-block-end: 0;
 }
 .preview-area {
   display: grid;
@@ -943,12 +960,19 @@
     height: auto;
     min-height: 0;
   }
+  body:has(.editor .strip) .k-toasts {
+    bottom: calc(112px + env(safe-area-inset-bottom));
+    inset-inline: 0;
+  }
   .tools {
     flex-direction: row;
     align-items: center;
     gap: 2px;
     padding: 2px 8px;
     overflow: auto hidden;
+  }
+  .tools > * {
+    flex: none;
   }
   .tool {
     min-width: 60px;
@@ -980,8 +1004,12 @@
   .table {
     height: clamp(220px, 68vw, 56svh);
   }
-  .preview {
+  .preview,
+  .preview:has(.transport) {
     padding: 8px 8px 0;
+  }
+  .preview:not(:has(.transport)) {
+    padding-block-end: 8px;
   }
   .preview-area {
     height: clamp(200px, 60vw, 48svh);
@@ -1017,6 +1045,31 @@
   }
   .panel-body > :first-child {
     column-span: all;
+  }
+  /* Number, words and button next to each other. */
+  .match-box {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 14px 32px;
+  }
+  .match {
+    align-items: center;
+    gap: 20px;
+  }
+  .match-rail {
+    grid-column: 1 / -1;
+    grid-row: 1;
+    margin-block-start: -14px;
+  }
+  .match-words {
+    min-height: 0;
+  }
+  .match-box > .btn {
+    width: auto;
+    grid-column: 3;
+  }
+  .match-box:has(.btn + .btn) > :is(.match, .match-words) {
+    grid-row: 2 / span 2;
   }
 }
 @media (max-width: 699px) {

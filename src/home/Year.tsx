@@ -147,7 +147,9 @@ export function Year() {
             max={1}
             step={0.001}
             value={progress}
-            aria-label="Month of the year"
+            // The value is a name in the language of the page already.
+            data-user-content=""
+            aria-label={t("Month of the year")}
             aria-valuetext={monthText(months[shown].day, language)}
             onKeyDown={keys}
             onChange={(event) => {

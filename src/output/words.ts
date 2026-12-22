@@ -4,9 +4,9 @@ import type { Letters, Words } from "@/engine/draw";
 import { daysBetween } from "@/engine/exif";
 import type { Project } from "@/engine/project";
 
-/** 14 July 2024, as people write it in this language. */
-export function dayText(day: string, language = locale()): string {
-  return day ? new Intl.DateTimeFormat(language, { dateStyle: "long", timeZone: "UTC" }).format(new Date(`${day}T00:00:00Z`)) : "";
+/** 14 July 2024, as people write it in this language. `short` is for places with little room. */
+export function dayText(day: string, language = locale(), short = false): string {
+  return day ? new Intl.DateTimeFormat(language, { dateStyle: short ? "medium" : "long", timeZone: "UTC" }).format(new Date(`${day}T00:00:00Z`)) : "";
 }
 export function monthText(day: string, language = locale()): string {
   return new Intl.DateTimeFormat(language, { month: "long", timeZone: "UTC" }).format(new Date(`${day}T00:00:00Z`));

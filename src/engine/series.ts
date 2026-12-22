@@ -9,13 +9,9 @@ export type Found = {
   id: string;
   place: Place;
   sure: boolean;
-  /** How many times better this fits than any other position. */
-  lead: number;
   /** The photo it was compared with, if that was not the first one. */
   via?: string;
 };
-
-export const leadOf = ({ agreement, rival }: Pick<Match, "agreement" | "rival">): number => Math.min(20, agreement / Math.max(0.03, rival));
 
 export type Series = {
   /** All photos in their order. The first one stays where it is. */
@@ -40,7 +36,7 @@ export async function lineUp({ ids, known = new Map(), align, report }: Series):
   };
   for (const id of wanted) {
     const match = await align(first, id);
-    note({ id, place: match.place, sure: match.sure, lead: leadOf(match) });
+    note({ id, place: match.place, sure: match.sure });
   }
   // Every photo that found its place may help the next one, so go round until nothing changes.
   const asked = new Set<string>();
@@ -60,7 +56,7 @@ export async function lineUp({ ids, known = new Map(), align, report }: Series):
         const match = await align(other, id);
         const under = placed.get(other);
         if (!match.sure || !under) continue;
-        note({ id, place: joined(under, match.place), sure: true, lead: leadOf(match), via: other });
+        note({ id, place: joined(under, match.place), sure: true, via: other });
         helped = true;
         break;
       }

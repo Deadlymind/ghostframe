@@ -6,7 +6,6 @@ import { everything, type Match } from "@/engine/align";
 import { Aligner } from "@/engine/aligner";
 import { aim, type Layer } from "@/engine/draw";
 import { type Place, still } from "@/engine/geometry";
-import { leadOf } from "@/engine/series";
 import { t } from "@/i18n";
 import { exposeInks, filling, inTray, type Tray } from "@/ui/Inks";
 import { calm, inkOf, sharpen, useSize } from "@/ui/size";
@@ -177,14 +176,15 @@ export function Itself() {
   };
 
   const number = (value: number, digits = 1) => value.toLocaleString(language, { maximumFractionDigits: digits });
-  const lead = found ? leadOf(found) : 0;
+  /** How many times better the winner fits than any other position. */
+  const lead = found ? Math.min(20, found.agreement / Math.max(0.03, found.rival)) : 0;
   const verdict = {
     apart: t("Every dot is one of {count} combinations of turn and size, each tried with every shift. The larger the dot, the better the outlines fit.", { count: number(cells) }),
     searching: t("{done} of {count} tried", { done: number(tried), count: number(cells) }),
     found: found
       ? t("Found in {seconds} seconds: turned by {angle}° and scaled to {percent} %. This fits {lead} times better than any other position.", { seconds: number(found.seconds), angle: number(found.place.angle), percent: number(found.place.scale * 100, 0), lead: number(lead) })
       : "",
-    unsure: found ? t("Not sure, so nothing was moved. The best position fits only {lead} times better than the next one. These look like two different places.", { lead: number(lead, 2) }) : "",
+    unsure: t("Not sure, so nothing was moved. The best position fits hardly better than the next one. These look like two different places."),
     failed: t("That did not work. Reload the page and try again."),
   }[phase];
 

@@ -112,6 +112,11 @@ test.describe("the editor", () => {
     // The third photo was taken with the camera held crooked, by 6.5 degrees.
     expect(Number(await value(page, "Turn").inputValue())).toBeCloseTo(6.5, 0);
     await shoot(page, "ghostframe-aligned");
+    await page.setViewportSize(sizes.desktop);
+    await page.emulateMedia({ colorScheme: "dark" });
+    await page.getByRole("button", { name: "Close" }).first().click();
+    await settle(page, 400);
+    await shoot(page, "ghostframe-aligned-dark");
     await page.keyboard.press("ControlOrMeta+z");
     await expect(frames(page).nth(2)).toHaveAccessibleName(/not lined up yet$/);
     await expect(match(page)).toHaveText("?");
@@ -235,7 +240,7 @@ test.describe("the editor", () => {
     await expect(page.getByText("1 photo did not find its place.")).toBeVisible({ timeout: 45_000 });
     await expect(frames(page)).toHaveCount(2);
     await expect(frames(page).nth(1)).toHaveAccessibleName(/not sure$/);
-    await expect(page.locator(".match-words")).toContainText("Not sure: the best position fits only");
+    await expect(page.locator(".match-words")).toContainText("Not sure. No position fits clearly better than all others.");
     await shoot(page, "ghostframe-not-sure");
   });
 

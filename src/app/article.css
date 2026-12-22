@@ -24,7 +24,8 @@
   position: absolute;
   inset: 0;
   color: var(--second);
-  transform: translate(0.035em, 0.03em);
+  transform: translate(0.03em, -0.02em) rotate(-1.3deg);
+  transform-origin: 0 100%;
 }
 .title h1 {
   position: relative;

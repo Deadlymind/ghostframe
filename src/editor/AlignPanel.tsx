@@ -1,6 +1,6 @@
 "use client";
 // How well the chosen photo fits, and everything that moves it.
-import { ChevronLeft, ChevronRight, Images, Magnet, Pin, RotateCcw, ScanSearch, Square, Trash2 } from "lucide-react";
+import { ChevronLeft, ChevronRight, Clapperboard, Images, Magnet, Pin, RotateCcw, ScanSearch, Square, Trash2 } from "lucide-react";
 import { type CSSProperties, useId } from "react";
 import { onto, type Place, still } from "@/engine/geometry";
 import { changePhoto } from "@/engine/project";
@@ -10,22 +10,21 @@ import { Value } from "@/ui/Value";
 import type { Work } from "./useWork";
 
 /** The number everything turns around, as large as on the home page. */
-export function Console({ work, onAdd }: { work: Work; onAdd: () => void }) {
+export function Console({ work, onAdd, onResult }: { work: Work; onAdd: () => void; onResult: () => void }) {
   const language = useLocale();
-  const { project, selected, busy, stateOf, measure, doubt, align } = work;
+  const { project, selected, busy, stateOf, measure, align, sample } = work;
   const photo = project.photos[selected];
   const state = stateOf(selected);
   const score = selected && measure && photo ? Math.round(measure(photo.place)) : null;
   const others = project.photos.length - 1;
   const waiting = project.photos.filter((_, index) => stateOf(index) === "waiting").length;
-  const number = (value: number, digits = 1) => value.toLocaleString(language, { maximumFractionDigits: digits });
   const verdict = {
     first: others ? t("The first photo stays where it is. The others are lined up with it.") : t("This is the first photo. Add a second one of the same place."),
     placed: t("In place. This is its best match."),
     moved: t("The best match is somewhere else."),
     waiting: t("Not lined up yet."),
     looking: t("Looking for its place."),
-    unsure: doubt === undefined ? t("Not sure. Move this photo by hand.") : t("Not sure: the best position fits only {lead} times better than the next one. Move this photo by hand.", { lead: number(doubt, 2) }),
+    unsure: t("Not sure. No position fits clearly better than all others. Move this photo by hand."),
   }[state];
   const percent = Math.round((busy?.done ?? 0) * 100);
   const aligning = busy?.what === "aligning";
@@ -60,7 +59,19 @@ export function Console({ work, onAdd }: { work: Work; onAdd: () => void }) {
           <Magnet size={19} strokeWidth={2} aria-hidden="true" />
           Snap to the best match
         </button>
-      ) : null}
+      ) : (
+        <button type="button" className="btn wide" onClick={onResult}>
+          <Clapperboard size={19} strokeWidth={2} aria-hidden="true" />
+          See the result
+        </button>
+      )}
+      {/* Nobody came for the sample. */}
+      {sample && !aligning && (
+        <button type="button" className="btn wide" onClick={onAdd}>
+          <Images size={19} strokeWidth={2} aria-hidden="true" />
+          Use your own photos
+        </button>
+      )}
     </div>
   );
 }
@@ -123,14 +134,18 @@ export function AlignPanel({ work }: { work: Work }) {
           <span translate="no">{photo.name}</span>, {photo.width} × {photo.height}
         </p>
         <div className="group-row">
-          <button type="button" className="btn small" disabled={selected === 0} onClick={() => move(photo.id, selected - 1)}>
-            <ChevronLeft size={17} strokeWidth={2} aria-hidden="true" />
-            Move earlier
-          </button>
-          <button type="button" className="btn small" disabled={selected === last} onClick={() => move(photo.id, selected + 1)}>
-            Move later
-            <ChevronRight size={17} strokeWidth={2} aria-hidden="true" />
-          </button>
+          {last > 0 && (
+            <>
+              <button type="button" className="btn small" disabled={selected === 0} onClick={() => move(photo.id, selected - 1)}>
+                <ChevronLeft size={17} strokeWidth={2} aria-hidden="true" />
+                Move earlier
+              </button>
+              <button type="button" className="btn small" disabled={selected === last} onClick={() => move(photo.id, selected + 1)}>
+                Move later
+                <ChevronRight size={17} strokeWidth={2} aria-hidden="true" />
+              </button>
+            </>
+          )}
           {selected > 0 && (
             <button type="button" className="btn small" onClick={() => move(photo.id, 0)}>
               <Pin size={16} strokeWidth={2} aria-hidden="true" />

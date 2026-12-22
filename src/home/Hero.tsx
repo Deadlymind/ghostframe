@@ -35,17 +35,21 @@ type State = "loading" | "apart" | "searching" | "matched";
 type Look = { width: number; height: number; k: number; x: number; y: number; sky: number };
 /** Width and height of the photos in parts of their diagonal. */
 const [across, down] = [0.83205, 0.5547];
+/** Where the roof begins, in parts of the height of the photo. */
+const roof = 0.475;
 /**
- * How the photo fills the stage: its sky behind the headline, house and tree in
- * view. On a narrow screen the headline needs more sky than the photo has, so
- * the photo starts further down. `sky` is what is missing above it.
+ * How the photo fills the stage: its sky behind the headline, which ends at
+ * `words`, with house and tree in view below it. On a narrow screen the headline
+ * needs more sky than the photo has, so the photo starts further down. `sky` is
+ * what is missing above it.
  */
-function lookAt({ width, height }: { width: number; height: number }): Look {
+function lookAt({ width, height }: { width: number; height: number }, words: number): Look {
   const narrow = width < height * 1.1;
   const k = Math.max(width / across, (height * (narrow ? 0.8 : 1)) / down);
-  const [fx, fy] = narrow ? [0.6, 1] : [0.5, 0.88];
-  const y = (down * k) / 2 - (down * k - height) * fy;
-  return { width, height, k, x: (across * k) / 2 - (across * k - width) * fx, y, sky: Math.max(0, y - (down * k) / 2) };
+  const high = down * k;
+  const above = narrow ? high - height : Math.max(0, Math.min((high - height) * 0.88, high * roof - words));
+  const y = high / 2 - above;
+  return { width, height, k, x: (across * k) / 2 - (across * k - width) * (narrow ? 0.6 : 0.5), y, sky: Math.max(0, -above) };
 }
 
 type Pictures = { layers: [Layer, Layer]; score: (place: Place) => number };
@@ -75,12 +79,18 @@ export function Hero() {
   const [progress, setProgress] = useState(0);
   const [missing, setMissing] = useState(false);
 
+  const view = useCallback((): Look | null => {
+    const box = stage.current;
+    const words = title.current;
+    return box?.clientWidth ? lookAt({ width: box.clientWidth, height: box.clientHeight }, words ? words.offsetTop + words.offsetHeight : 0) : null;
+  }, []);
+
   const draw = useCallback(() => {
     const target = canvas.current;
     const box = stage.current;
     const c = target?.getContext("2d");
-    if (!target || !box || !c || !box.clientWidth) return;
-    const look = lookAt({ width: box.clientWidth, height: box.clientHeight });
+    const look = view();
+    if (!target || !box || !c || !look) return;
     const scale = sharpen(target, look);
     const ink = inkOf(box);
     c.setTransform(1, 0, 0, 1, 0, 0);
@@ -142,7 +152,7 @@ export function Hero() {
       style?.setProperty("--copy-origin", `${look.x - title.current.offsetLeft}px ${look.y - title.current.offsetTop}px`);
       style?.setProperty("--copy", `translate(${x * look.k}px, ${y * look.k}px) rotate(${angle}deg) scale(${zoom})`);
     }
-  }, []);
+  }, [view]);
 
   /** Moves the photo there, measures how well it fits, and shows both. */
   const put = useCallback(
@@ -275,11 +285,9 @@ export function Hero() {
   };
 
   const spot = (x: number, y: number): Spot => {
-    const box = stage.current;
-    if (!box) return { x: 0, y: 0 };
-    const edge = box.getBoundingClientRect();
-    const look = lookAt({ width: box.clientWidth, height: box.clientHeight });
-    return { x: (x - edge.left - look.x) / look.k, y: (y - edge.top - look.y) / look.k };
+    const edge = stage.current?.getBoundingClientRect();
+    const look = view();
+    return edge && look ? { x: (x - edge.left - look.x) / look.k, y: (y - edge.top - look.y) / look.k } : { x: 0, y: 0 };
   };
   const grip = useGrip({
     spot,
@@ -296,13 +304,15 @@ export function Hero() {
     event.stopPropagation();
     grip[part].onPointerDown(event);
     // From now on the keys belong to the photo.
+    ring.current?.setAttribute("data-by-hand", "");
     ring.current?.focus({ preventScroll: true });
     event.preventDefault();
   };
 
   const press = (event: KeyboardEvent) => {
-    if (!free || !stage.current) return;
-    const look = lookAt({ width: stage.current.clientWidth, height: stage.current.clientHeight });
+    event.currentTarget.removeAttribute("data-by-hand");
+    const look = view();
+    if (!free || !look) return;
     const next = nudge(event, place.current, onto(place.current, mark), 2 / look.k);
     if (!next) return;
     event.preventDefault();
@@ -370,6 +380,7 @@ export function Hero() {
               aria-label="Red photo"
               aria-describedby={hint}
               onKeyDown={press}
+              onBlur={(event) => event.currentTarget.removeAttribute("data-by-hand")}
               onKeyUp={() => {
                 if (free) void settle();
               }}

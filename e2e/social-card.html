@@ -1,0 +1,114 @@
+<style>
+  .card {
+    /* The darkroom, in every theme. */
+    --film: #0b0304;
+    --on-film: #f6edea;
+    --line: #6b3038;
+    --first: #f6edea;
+    --second: #ff4b3e;
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    background: #1f0a0d;
+    color: #f6edea;
+  }
+  .card-photo {
+    position: absolute;
+    left: -64px;
+    top: -52px;
+    width: 1400px;
+    max-width: none;
+    height: auto;
+    mix-blend-mode: screen;
+  }
+  .card-photo.first {
+    filter: url(#card-pale);
+  }
+  .card-photo.second {
+    filter: url(#card-red);
+    transform: translate(62px, -22px) rotate(-4.6deg) scale(1.07);
+  }
+  .card-text {
+    position: absolute;
+    left: 56px;
+    top: 48px;
+    width: 640px;
+    height: 330px;
+    font-size: 68px;
+    font-weight: 800;
+    line-height: 0.98;
+    letter-spacing: -0.04em;
+    font-variation-settings: "SHRP" 100;
+    text-align: start;
+    text-wrap: balance;
+  }
+  .card-text.again {
+    color: #ff4b3e;
+    transform-origin: 700px 420px;
+    transform: translate(34px, -16px) rotate(-4.6deg) scale(1.07);
+  }
+  /* Letters with marks above and below them. */
+  :is([lang="ar"], [lang="ur"], [lang="hi"], [lang="bn"], [lang="vi"]) .card-text {
+    line-height: 1.24;
+    letter-spacing: 0;
+  }
+  :is([lang="ja"], [lang="ko"], [lang="zh"]) .card-text {
+    font-size: 62px;
+    line-height: 1.2;
+    letter-spacing: 0;
+  }
+  .card-ring {
+    position: absolute;
+    left: 486px;
+    top: 352px;
+    width: 148px;
+    height: 148px;
+    overflow: visible;
+    fill: none;
+    stroke: #f6edea;
+    stroke-width: 2;
+  }
+  .card-ring.second {
+    left: 592px;
+    top: 308px;
+    stroke: #ff4b3e;
+    stroke-width: 3;
+    transform: rotate(-4.6deg);
+  }
+  .card-film {
+    position: absolute;
+    inset: auto 0 0;
+    height: 116px;
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    padding-inline: 56px;
+    direction: ltr;
+    font-size: 40px;
+    font-weight: 750;
+    letter-spacing: -0.03em;
+    font-variation-settings: "SHRP" 100;
+  }
+  .card-film img {
+    width: 56px;
+    height: 56px;
+    border-radius: 12px;
+  }
+</style>
+<svg width="0" height="0" style="position: absolute">
+  <filter id="card-pale" color-interpolation-filters="sRGB">
+    <feColorMatrix values="-0.2774 -0.9333 -0.0942 0 1.0701  -0.2679 -0.9012 -0.0910 0 1.0332  -0.2647 -0.8904 -0.0899 0 1.0209  0 0 0 1 0" />
+  </filter>
+  <filter id="card-red" color-interpolation-filters="sRGB">
+    <feColorMatrix values="-0.3189 -1.0728 -0.1083 0 1.23  -0.0938 -0.3154 -0.0318 0 0.3616  -0.0775 -0.2607 -0.0263 0 0.2989  0 0 0 1 0" />
+  </filter>
+</svg>
+<div class="card">
+  <img class="card-photo first" src="/samples/hero-july.webp" alt="" decoding="sync" />
+  <img class="card-photo second" src="/samples/hero-january.webp" alt="" decoding="sync" />
+  <svg class="card-ring" viewBox="0 0 132 132"><circle cx="66" cy="66" r="46" /><path d="M44 66h44M66 44v44" /><circle cx="66" cy="66" r="7" /></svg>
+  <svg class="card-ring second" viewBox="0 0 132 132"><circle cx="66" cy="66" r="46" /><path d="M44 66h44M66 44v44M106 66h12" /><circle cx="66" cy="66" r="7" /></svg>
+  <div class="card-text again" aria-hidden="true">{{text}}</div>
+  <div class="card-text" data-fit>{{text}}</div>
+  <div class="card-film film"><img src="/icon.svg" alt="" />{{name}}</div>
+</div>

@@ -275,7 +275,7 @@ export async function makeStill(job: Omit<Job, "split">, progress: number): Prom
 }
 
 /** A few words about a photo for lists and screen readers. */
-export const nameOf = (project: Project, index: number): string => {
+export const nameOf = (project: Project, index: number, short = false): string => {
   const photo = project.photos[index];
-  return photo ? photo.label || dayText(photo.day) || photo.name || t("Photo {number}", { number: index + 1 }) : "";
+  return photo ? photo.label || dayText(photo.day, locale(), short) || photo.name || t("Photo {number}", { number: index + 1 }) : "";
 };

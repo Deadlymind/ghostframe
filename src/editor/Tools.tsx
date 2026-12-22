@@ -29,7 +29,7 @@ export function Tools({ work, desk, setDesk, ring, table, children }: Props) {
   const name = useId();
   const { doc, selected } = work;
   return (
-    <div className="tools" role="group" aria-label="Tools">
+    <section className="tools" aria-label="Tools">
       {children}
       <div className="tools-pair">
         <button type="button" className="icon-button" aria-label="Undo" title="Undo" disabled={!doc.canUndo} onClick={doc.undo}>
@@ -75,7 +75,7 @@ export function Tools({ work, desk, setDesk, ring, table, children }: Props) {
           </div>
         </>
       )}
-    </div>
+    </section>
   );
 }
 

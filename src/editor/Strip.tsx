@@ -157,9 +157,9 @@ export const Strip = memo(function Strip({ project, shelf, selected, states, don
               onPointerCancel={release}
             >
               <Picture photo={photo} cut={cut} shelf={shelf} light={index ? project.light : 0} size={size} />
-              <span className="strip-words" data-user-content="">
+              <span className="strip-words" data-user-content="" title={name}>
                 <Icon size={14} strokeWidth={2.4} aria-hidden="true" />
-                <span>{name}</span>
+                <span>{nameOf(project, index, true)}</span>
               </span>
               {index === selected && (
                 <svg className="grease" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">

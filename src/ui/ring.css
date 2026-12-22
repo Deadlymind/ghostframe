@@ -38,6 +38,10 @@
   outline: 3px solid var(--focus);
   outline-offset: -8px;
 }
+/* Whoever holds it with the mouse or a finger knows where it is. */
+.mark-second[data-by-hand]:focus-visible {
+  outline: 0;
+}
 /* The handle for turning and resizing. Its touch area is larger than what is seen. */
 .mark-knob {
   position: absolute;

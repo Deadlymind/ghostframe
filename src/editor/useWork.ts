@@ -48,8 +48,8 @@ export function useWork(onPlaced: (count: number) => void) {
   /** A placement while somebody still holds the photo. It becomes one step of the history when they let go. */
   const [live, setLive] = useState<{ id: string; place: Place } | null>(null);
   const [pending, setPending] = useState<ReadonlyMap<string, Found>>(new Map());
-  /** Photos the search was not sure about, with how much better its best answer was. */
-  const [doubts, setDoubts] = useState<ReadonlyMap<string, number>>(new Map());
+  /** Photos the search was not sure about. */
+  const [doubts, setDoubts] = useState<ReadonlySet<string>>(new Set());
   const [full, setFull] = useState(false);
   const { set, reset } = doc;
 
@@ -166,7 +166,7 @@ export function useWork(onPlaced: (count: number) => void) {
         change((current) => (current.photos[0]?.id === first.id && lights.size ? { ...current, photos: current.photos.map(put) } : current));
         if (following.current && back) setChosen(back);
         const unsure = results.filter(({ sure }) => !sure);
-        setDoubts((before) => new Map([...before].filter(([id]) => !by.has(id)).concat(unsure.map(({ id, lead }) => [id, lead]))));
+        setDoubts((before) => new Set([...[...before].filter((id) => !by.has(id)), ...unsure.map(({ id }) => id)]));
         if (unsure.length)
           toast(plural(unsure.length, "{count} photo did not find its place.", "{count} photos did not find their place."), {
             id: "aligned",
@@ -449,8 +449,6 @@ export function useWork(onPlaced: (count: number) => void) {
     }, []),
     busy,
     stateOf,
-    /** How far ahead the best answer for the selected photo was, if it was not good enough. */
-    doubt: photo ? doubts.get(photo.id) : undefined,
     best,
     measure,
     change,
