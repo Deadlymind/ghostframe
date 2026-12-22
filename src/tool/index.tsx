@@ -131,7 +131,7 @@ function CameraPanel({
         <div className="cut-bar">
           {reference && (
             <Slider
-              label="Guide"
+              label="Guide opacity"
               value={opacity}
               unit="%"
               onChange={setOpacity}
@@ -376,7 +376,7 @@ export default function GhostFrame() {
           subtitle="Match two photos, capture a new angle or animate a whole sequence."
           badge={
             sample
-              ? "Season study"
+              ? "Changing seasons"
               : frames.length === 1
                 ? "Add another photo"
                 : mode
@@ -511,7 +511,8 @@ export default function GhostFrame() {
                 </button>
               </div>
               <p className="cut-small" style={{ marginTop: 10 }}>
-                The first photo is the reference. Select another to compare it.{" "}
+                The first photo is the reference. Choose another photo to
+                compare the two.{" "}
                 {sample
                   ? "Import or capture your first photo to replace the demo."
                   : "Use the camera to line up the next shot with a translucent guide."}
@@ -586,8 +587,8 @@ export default function GhostFrame() {
                   </button>
                 </h2>
                 <p className="cut-small" id="gf-alignment">
-                  Drag the canvas to position the selected photo. Use Fade at
-                  the midpoint for a translucent overlay.
+                  Drag the selected photo into place. Choose Fade and move the
+                  slider to the middle to see both photos overlaid.
                   <br />
                   <kbd>← ↑ ↓ →</kbd> <bdi>{stepPercent.format(0.001)}</bdi>
                   {" · "}

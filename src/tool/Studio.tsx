@@ -593,7 +593,7 @@ export function Studio({
                 ? "Reading your file…"
                 : exporting
                   ? "Keep this tab visible until your video downloads."
-                  : "Video records in real time as WebM or MP4, depending on your browser. The camera button saves a PNG.",
+                  : "Your browser records video in real time as WebM or MP4. Use the camera icon above the preview to save a frame as PNG.",
             )}
           </p>
           {timeline && (
