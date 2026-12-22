@@ -28,6 +28,21 @@ async function add(page: Page, files: { name: string; mimeType: string; buffer: 
   const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.getByRole("button", { name: "Add photos" }).first().click()]);
   await chooser.setFiles(files);
 }
+/** What a browser makes of a video. */
+const played = (page: Page, { name, bytes }: { name: string; bytes: Buffer }): Promise<{ size: number[]; duration: number }> =>
+  page.evaluate(
+    async (source) => {
+      const video = document.createElement("video");
+      video.muted = true;
+      video.src = source;
+      await new Promise((resolve, reject) => {
+        video.onloadeddata = resolve;
+        video.onerror = () => reject(new Error(video.error?.message));
+      });
+      return { size: [video.videoWidth, video.videoHeight], duration: video.duration };
+    },
+    `data:video/${name.split(".").at(-1)};base64,${bytes.toString("base64")}`,
+  );
 /** Width and height written in a JPEG file. */
 function jpegSize(bytes: Buffer): [number, number] {
   let at = 2;
@@ -268,6 +283,27 @@ test.describe("the editor", () => {
     await shoot(page, "ghostframe-not-sure");
   });
 
+  test("says so when the device has no room for the photos", async ({ page }) => {
+    await page.addInitScript(() => {
+      const put = IDBObjectStore.prototype.put;
+      IDBObjectStore.prototype.put = function (value, key) {
+        if (String(key).startsWith("ghostframe.photo.")) throw new DOMException("Full", "QuotaExceededError");
+        return put.call(this, value, key);
+      };
+    });
+    await open(page);
+    await add(page, [photo("roll-1", "IMG_20230709_101500.webp"), photo("roll-3", "IMG_20231022_091500.webp")]);
+    const alarm = "This browser does not keep your work. Save the project before you close the page.";
+    await expect(page.locator(".k-toasts").getByText(alarm)).toBeVisible();
+    await expect(page.getByText("1 photo is in place.")).toBeVisible({ timeout: 45_000 });
+    // The next change must not make it look as if everything were safe.
+    await value(page, "Turn").fill("2");
+    await value(page, "Turn").press("Enter");
+    await settle(page, 1200);
+    await page.getByRole("button", { name: "Project", exact: true }).click();
+    await expect(page.locator(".sheet-menu [data-alarm]")).toHaveText(alarm);
+  });
+
   test("says what to do when there is no camera", async ({ page }) => {
     await open(page);
     await page.getByRole("button", { name: "Camera" }).first().click();
@@ -340,18 +376,19 @@ test.describe("what comes out", () => {
     expect(at).toBeGreaterThan(0);
     expect(film.bytes.readUInt32BE(at + 20) / film.bytes.readUInt32BE(at + 16)).toBeCloseTo(2, 1);
     // And a browser can play it.
-    const played = await page.evaluate(async (data) => {
-      const video = document.createElement("video");
-      video.muted = true;
-      video.src = `data:video/mp4;base64,${data}`;
-      await new Promise((resolve, reject) => {
-        video.onloadeddata = resolve;
-        video.onerror = () => reject(new Error(video.error?.message));
-      });
-      return [video.videoWidth, video.videoHeight, video.duration];
-    }, film.bytes.toString("base64"));
-    expect(played.slice(0, 2)).toEqual([1080, 720]);
-    expect(played[2]).toBeCloseTo(2, 1);
+    const { size, duration } = await played(page, film);
+    expect(size).toEqual([1080, 720]);
+    expect(duration).toBeCloseTo(2, 1);
+  });
+
+  test("a video where the browser has no encoder to offer", async ({ page }) => {
+    await page.evaluate(() => Reflect.deleteProperty(window, "VideoEncoder"));
+    await value(page, "Duration").fill("1");
+    await page.getByRole("combobox", { name: "Shorter side" }).selectOption("720");
+    await expect(page.getByText("1,080 × 720 pixels, 1 second", { exact: true })).toBeVisible();
+    const film = await saved(page, () => page.getByRole("button", { name: "Save video" }).click());
+    expect(film.name).toMatch(/^Lined up photos\.(webm|mp4)$/);
+    expect((await played(page, film)).size).toEqual([1080, 720]);
   });
 
   test("a comparison page, a picture, a contact sheet and all photos", async ({ page, context }) => {

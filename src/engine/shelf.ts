@@ -143,9 +143,6 @@ export class Shelf {
   blob(id: string): Blob | undefined {
     return this.items.get(id)?.blob;
   }
-  ids(): string[] {
-    return [...this.items.keys()];
-  }
   drop(id: string): void {
     this.items.delete(id);
     for (const map of [this.made, this.sharp]) for (const key of map.keys()) if (key.startsWith(`${id} `)) map.delete(key);

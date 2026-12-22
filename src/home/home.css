@@ -49,6 +49,19 @@
     width: auto;
   }
 }
+@container (max-aspect-ratio: 11 / 10) {
+  /* The red copy lies further to the right. There it must not leave the screen. */
+  .hero :is(h1, .hero-copy):dir(rtl) {
+    inset-inline-start: 15cqw;
+    width: calc(85cqw - 16px);
+  }
+}
+/* An upright tablet has a lot of sky, and so room for larger words. */
+@container (max-aspect-ratio: 11 / 10) and (min-width: 561px) {
+  .hero :is(h1, .hero-copy) {
+    font-size: clamp(60px, min(12.4cqw, 10.4cqh), 124px);
+  }
+}
 .hero-copy {
   color: var(--second);
   transform-origin: var(--copy-origin, 0 0);
@@ -131,8 +144,8 @@
 
 .console {
   position: relative;
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 12px clamp(18px, 3vw, 48px);
   min-height: var(--console);
@@ -167,29 +180,23 @@
   letter-spacing: -0.05em;
   font-variation-settings: "SHRP" var(--sharp);
 }
+/* Next to each other the hint takes what is left. On a row of their own the buttons fill it. */
 .console-hint {
-  max-width: 46ch;
+  flex: 999 1 272px;
+  display: grid;
+  grid-template-columns: minmax(0, 46ch);
   font-size: 17px;
   line-height: 1.4;
   text-wrap: balance;
 }
 .console-actions {
+  flex: 1 1 auto;
   display: flex;
   flex-wrap: wrap;
-  justify-content: flex-end;
   gap: 10px;
 }
-@media (max-width: 1080px) {
-  .console {
-    grid-template-columns: auto minmax(0, 1fr);
-  }
-  .console-actions {
-    grid-column: 1 / -1;
-    justify-content: stretch;
-  }
-  .console-actions .btn {
-    flex: 1 1 auto;
-  }
+.console-actions .btn {
+  flex: 1 1 auto;
 }
 @media (max-width: 860px) {
   .hero {
@@ -215,6 +222,7 @@
     font-size: 44px;
   }
   .console-hint {
+    flex-basis: 170px;
     font-size: 16px;
   }
 }

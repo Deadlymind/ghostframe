@@ -40,11 +40,11 @@ export function useWork(onPlaced: (count: number) => void) {
   const begun = useRef(false);
   /** Files are read in the order in which they come, the first ones after the last project. */
   const [opening] = useState(() => {
-    let open = () => undefined as void;
+    let start: () => void = () => undefined;
     const done = new Promise<void>((resolve) => {
-      open = resolve;
+      start = resolve;
     });
-    return { done, open };
+    return { done, start };
   });
   const queue = useRef(opening.done);
   const [ready, setReady] = useState(false);
@@ -330,7 +330,7 @@ export function useWork(onPlaced: (count: number) => void) {
         setReady(true);
         toast.error(t("The sample photos did not load."), { description: t("You can still add your own.") });
       })
-      .finally(opening.open);
+      .finally(opening.start);
   }, [draft.ready, shelf, add, change, reset, doc.undo, opening]);
 
   // Photos are written once, the project itself after every change.

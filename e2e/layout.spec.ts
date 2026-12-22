@@ -42,7 +42,7 @@ test("sets both copies of a headline alike in every script", async ({ page }) =>
 });
 
 test("shows what to press first, without scrolling", async ({ page }) => {
-  for (const size of [sizes.phone, { width: 360, height: 740 }, sizes.tablet, { width: 1024, height: 768 }]) {
+  for (const size of [sizes.phone, { width: 360, height: 740 }, sizes.tablet, { width: 768, height: 1024 }, { width: 1024, height: 768 }]) {
     await page.setViewportSize(size);
     await page.goto("/editor/");
     await settle(page);

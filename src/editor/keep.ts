@@ -29,9 +29,17 @@ export const keepPhotos = (ids: string[], blob: (id: string) => Blob | undefined
     if (!news.length) return;
     // The list is written first. A photo without an entry could never be found and removed again.
     await writeKey(listKey, [...kept, ...news]);
-    for (const id of news) {
-      const photo = blob(id);
-      if (photo) await writeKey(photoKey(id), photo);
+    const stored = [...kept];
+    try {
+      for (const id of news) {
+        const photo = blob(id);
+        if (!photo) continue;
+        await writeKey(photoKey(id), photo);
+        stored.push(id);
+      }
+    } finally {
+      // When the device is full, a photo that was not written must not look as if it were.
+      if (stored.length < kept.length + news.length) await writeKey(listKey, stored);
     }
   });
 export const keptPhoto = (id: string): Promise<Blob | undefined> => readKey<Blob>(photoKey(id));

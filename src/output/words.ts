@@ -14,6 +14,8 @@ export function dayNote(day: string, before: string | undefined, language = loca
   const year = before?.slice(0, 4) === day.slice(0, 4) ? undefined : "numeric";
   return new Intl.DateTimeFormat(language, { day: "numeric", month: "short", year, timeZone: "UTC" }).format(new Date(`${day}T00:00:00Z`));
 }
+/** 6 seconds, 1 second, 1.5 seconds. */
+export const secondsText = (seconds: number, language = locale()): string => new Intl.NumberFormat(language, { style: "unit", unit: "second", unitDisplay: "long", maximumFractionDigits: 1 }).format(seconds);
 export function monthText(day: string, language = locale()): string {
   return new Intl.DateTimeFormat(language, { month: "long", timeZone: "UTC" }).format(new Date(`${day}T00:00:00Z`));
 }

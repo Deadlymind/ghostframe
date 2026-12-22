@@ -269,8 +269,8 @@ export function Hero() {
 
   const settle = useCallback(async () => {
     if (!pictures.current || pictures.current.score(place.current) < enough) return;
-    await glide(still, 160);
-    await shut();
+    // Another key in the meantime means that somebody is still at it.
+    if (await glide(still, 160)) await shut();
   }, [glide, shut]);
 
   const takeApart = () => {

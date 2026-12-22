@@ -7,6 +7,7 @@ import { Aligner } from "@/engine/aligner";
 import { aim, type Layer } from "@/engine/draw";
 import { type Place, still } from "@/engine/geometry";
 import { t } from "@/i18n";
+import { secondsText } from "@/output/words";
 import { exposeInks, filling, inTray, type Tray } from "@/ui/Inks";
 import { calm, inkOf, sharpen, useSize } from "@/ui/size";
 import { useLocale } from "@/use-locale";
@@ -182,7 +183,7 @@ export function Itself() {
     apart: t("Every dot is one of {count} combinations of turn and size, each tried with every shift. The larger the dot, the better the outlines fit.", { count: number(cells) }),
     searching: t("{done} of {count} tried", { done: number(tried), count: number(cells) }),
     found: found
-      ? t("Found in {seconds} seconds: turned by {angle}° and scaled to {percent} %. This fits {lead} times better than any other position.", { seconds: number(found.seconds), angle: number(found.place.angle), percent: number(found.place.scale * 100, 0), lead: number(lead) })
+      ? t("Found in {time}: turned by {angle}° and scaled to {percent} %. This fits {lead} times better than any other position.", { time: secondsText(Math.max(0.1, found.seconds), language), angle: number(found.place.angle), percent: number(found.place.scale * 100, 0), lead: number(lead) })
       : "",
     unsure: t("Not sure, so nothing was moved. The best position fits hardly better than the next one. These look like two different places."),
     failed: t("That did not work. Reload the page and try again."),

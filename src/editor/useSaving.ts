@@ -51,22 +51,12 @@ export function useSaving(work: Work, split: number) {
   return {
     making,
     stop: useCallback(() => running.current?.abort(), []),
-    output: useCallback(async () => {
-      const { make } = await import("@/output/make");
-      keep(await run((job) => make(job.project.output.kind, job)));
-    }, [run]),
+    output: useCallback(async () => keep(await run(async (job) => (await import("@/output/make")).make(job.project.output.kind, job))), [run]),
     /** One moment of the video. */
-    still: useCallback(
-      async (progress: number) => {
-        const { makeStill } = await import("@/output/make");
-        keep(await run((job) => makeStill(job, progress)));
-      },
-      [run],
-    ),
+    still: useCallback(async (progress: number) => keep(await run(async (job) => (await import("@/output/make")).makeStill(job, progress))), [run]),
     /** For handing the file to another app. */
     files: useCallback(async (): Promise<File[]> => {
-      const { make } = await import("@/output/make");
-      const made = await run((job) => make(job.project.output.kind, job), true);
+      const made = await run(async (job) => (await import("@/output/make")).make(job.project.output.kind, job), true);
       if (!made) throw new Error("No file");
       return [new File([made.blob], made.name, { type: made.blob.type })];
     }, [run]),

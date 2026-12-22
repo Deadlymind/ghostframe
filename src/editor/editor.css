@@ -1059,6 +1059,20 @@ body:has(.editor .stage-opacity) .k-toasts {
   }
 }
 @media (min-width: 700px) and (max-width: 1023px) {
+  .table {
+    height: clamp(220px, 60vw, 46svh);
+  }
+  .foot {
+    flex-wrap: nowrap;
+    gap: 14px;
+  }
+  .foot-facts {
+    order: -1;
+    flex: 1;
+  }
+  .foot > .foot-main {
+    flex: 0 1 330px;
+  }
   .panel-body {
     columns: 2;
     column-gap: 40px;

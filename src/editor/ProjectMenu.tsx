@@ -14,8 +14,7 @@ export function ProjectMenu({ work, onAdd }: { work: Work; onAdd: () => void }) 
   const button = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
   const file = useRef<HTMLInputElement>(null);
-  const { saveProject, startAgain, take, savedAt, unkept, project } = work;
-  const empty = !project.photos.length;
+  const { saveProject, startAgain, take, savedAt, unkept } = work;
   const kept = unkept
     ? t("This browser does not keep your work. Save the project before you close the page.")
     : savedAt
@@ -49,7 +48,7 @@ export function ProjectMenu({ work, onAdd }: { work: Work; onAdd: () => void }) 
           <FolderOpen size={19} strokeWidth={1.9} aria-hidden="true" />
           <span>Open project</span>
         </button>
-        <button type="button" disabled={empty} onClick={act(() => void saveProject())}>
+        <button type="button" onClick={act(() => void saveProject())}>
           <Save size={19} strokeWidth={1.9} aria-hidden="true" />
           <span>Save project</span>
           <Keys combination="mod+shift+s" />

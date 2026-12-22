@@ -59,9 +59,6 @@ export class Aligner {
     learned.catch(() => this.known.delete(key));
     return learned;
   }
-  knows(key: string): boolean {
-    return this.known.has(key);
-  }
   forget(key: string): void {
     if (this.known.delete(key)) this.ask({ what: "forget", key }).catch(() => undefined);
   }

@@ -101,6 +101,11 @@ export const Strip = memo(function Strip({ project, shelf, selected, states, don
     press.current = null;
     setDrag(null);
   };
+  /** The browser took the pointer away, which is no decision to move the photo. */
+  const forgo = () => {
+    press.current = null;
+    setDrag(null);
+  };
   const pull = (event: PointerEvent) => {
     if (!press.current) return;
     // Let go outside the frame, before the frame had caught the pointer.
@@ -156,12 +161,13 @@ export const Strip = memo(function Strip({ project, shelf, selected, states, don
                 }}
                 onPointerMove={pull}
                 onPointerUp={release}
-                onPointerCancel={release}
+                onPointerCancel={forgo}
               >
                 <Picture photo={photo} cut={cut} shelf={shelf} light={index ? project.light : 0} size={size} />
                 <span className="strip-words" data-user-content="" title={nameOf(project, index)}>
                   <Icon size={14} strokeWidth={2.4} aria-hidden="true" />
-                  <span>{note}</span>
+                  {/* A date in Arabic would come apart in a row that runs from left to right. */}
+                  <span dir="auto">{note}</span>
                 </span>
                 {index === selected && (
                   <svg className="grease" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">

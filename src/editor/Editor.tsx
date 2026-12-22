@@ -1,12 +1,13 @@
 "use client";
 // The enlarger table: picture, tools beside it, film below, panel at the end.
 import { Camera as CameraIcon, FileUp, Images, Square } from "lucide-react";
-import { type KeyboardEvent, useCallback, useId, useRef, useState } from "react";
+import { type KeyboardEvent, useCallback, useEffect, useId, useRef, useState } from "react";
 import { type Spot, upright } from "@/engine/geometry";
 import { accepted } from "@/engine/shelf";
 import { plural, t } from "@/i18n";
 import { SendMenu, toast, useCommands, useIntake } from "@/kit";
 import { fileOf, sizeOf } from "@/output/make";
+import { secondsText } from "@/output/words";
 import { Film } from "@/ui/Film";
 import { type Look, lookNames, looks } from "@/ui/looks";
 import { RingMark } from "@/ui/Ring";
@@ -70,6 +71,15 @@ export function Editor() {
   );
 
   const some = photos.length > 0;
+  const { unkept, sample, saveProject } = work;
+  const alarm = unkept && some && !sample;
+  useEffect(() => {
+    if (!alarm) return;
+    toast.error(t("This browser does not keep your work. Save the project before you close the page."), { id: "unkept", action: { label: t("Save project"), onClick: () => void saveProject() } });
+    const leave = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener("beforeunload", leave);
+    return () => window.removeEventListener("beforeunload", leave);
+  }, [alarm, saveProject]);
   const table = tab === "align";
   const second = table && selected > 0;
   const photosGroup = t("Photos");
@@ -191,7 +201,7 @@ function Foot({ work, saving, main }: { work: Work; saving: Saving; main: boolea
   const pixels = { width: width.toLocaleString(language), height: height.toLocaleString(language) };
   const facts =
     kind === "video"
-      ? t("{width} × {height} pixels, {seconds} seconds", { ...pixels, seconds: seconds.toLocaleString(language) })
+      ? t("{width} × {height} pixels, {time}", { ...pixels, time: secondsText(seconds, language) })
       : kind === "photos"
         ? plural(project.photos.length, "{count} photo with {width} × {height} pixels", "{count} photos, each {width} × {height} pixels", pixels)
         : t("{width} × {height} pixels", pixels);

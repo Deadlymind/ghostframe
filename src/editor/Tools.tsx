@@ -3,6 +3,7 @@
 import { Blend, Eye, Grid3x3, Layers2, type LucideIcon, Maximize, Redo2, Search, Spline, SquaresExclude, Undo2, ZoomIn, ZoomOut } from "lucide-react";
 import { type ReactNode, type RefObject, useId } from "react";
 import { clamp, type Spot } from "@/engine/geometry";
+import { t } from "@/i18n";
 import { type Look, lookNames, looks } from "@/ui/looks";
 import { useLocale } from "@/use-locale";
 import { type View, wholeView, zoomLimits } from "./Stage";
@@ -28,6 +29,7 @@ export function Tools({ work, desk, setDesk, ring, table, children }: Props) {
   const language = useLocale();
   const name = useId();
   const { doc, selected } = work;
+  const why = selected ? undefined : t("For this you need a second photo. Choose it on the film.");
   return (
     <section className="tools" aria-label="Tools">
       {children}
@@ -41,7 +43,7 @@ export function Tools({ work, desk, setDesk, ring, table, children }: Props) {
       </div>
       {table && (
         <>
-          <fieldset className="tools-looks" disabled={!selected}>
+          <fieldset className="tools-looks" disabled={!selected} title={why}>
             <legend className="unseen">How to look at both photos</legend>
             {looks.map((look) => {
               const Icon = lookIcons[look];
@@ -58,7 +60,7 @@ export function Tools({ work, desk, setDesk, ring, table, children }: Props) {
             <Grid3x3 size={21} strokeWidth={1.9} aria-hidden="true" />
             <span>Grid</span>
           </button>
-          <button type="button" className="tool" aria-pressed={desk.lens} disabled={!selected} onClick={() => setDesk(({ lens }) => ({ lens: !lens }))}>
+          <button type="button" className="tool" aria-pressed={desk.lens} disabled={!selected} title={why} onClick={() => setDesk(({ lens }) => ({ lens: !lens }))}>
             <Search size={21} strokeWidth={1.9} aria-hidden="true" />
             <span>Magnifier</span>
           </button>
