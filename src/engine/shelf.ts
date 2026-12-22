@@ -111,7 +111,7 @@ export async function open(file: File, view: number): Promise<Arrival> {
   }
 }
 
-type Item = { blob: Blob; size: Size; view: HTMLCanvasElement };
+type Item = { blob: Blob; size: Size; view: HTMLCanvasElement; small?: HTMLCanvasElement };
 
 export class Shelf {
   /** The longer side of the copies on screen. */
@@ -167,6 +167,13 @@ export class Shelf {
     const item = this.items.get(id);
     if (!item || !changes(light) || strength <= 0) return item?.view;
     return this.keep(`${id} view ${light.red.toFixed(3)} ${light.green.toFixed(3)} ${light.blue.toFixed(3)} ${strength}`, this.items.size + 14, () => relit(item.view, light, strength));
+  }
+  /** For the film strip. */
+  small(id: string, light: Light | null = null, strength = 0): HTMLCanvasElement | undefined {
+    const item = this.items.get(id);
+    if (!item) return undefined;
+    item.small ??= reduce(item.view, item.view, 320);
+    return relit(item.small, light, strength);
   }
   ink(id: string, ink: Ink): HTMLCanvasElement | undefined {
     const item = this.items.get(id);

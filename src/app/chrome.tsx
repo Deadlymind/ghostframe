@@ -31,8 +31,11 @@ function Frame({ children }: { children: React.ReactNode }) {
         <nav className="top-pages">{links.slice(1)}</nav>
         <div className="top-actions">
           <LanguageMenu />
-          <button type="button" className="icon-button lamp" aria-label="Toggle theme" onClick={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}>
+          <button type="button" className="icon-button lamp" onClick={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}>
             <LampCeiling size={21} strokeWidth={1.9} aria-hidden="true" />
+            {/* The style sheet shows the one that applies, so the right name is there before any script runs. */}
+            <span className="lamp-name when-light">Dark theme</span>
+            <span className="lamp-name when-dark">Light theme</span>
           </button>
           <button type="button" className="icon-button top-menu" aria-label="Menu" aria-haspopup="dialog" onClick={() => menu.current?.showModal()}>
             <Menu size={22} strokeWidth={1.9} aria-hidden="true" />

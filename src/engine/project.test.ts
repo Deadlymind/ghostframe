@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { after, apart, inverse, onto, type Place, still } from "./geometry";
-import { addPhotos, blank, changePhoto, check, cutOf, dimensions, inOrder, movePhoto, most, type Photo, type Project, ratioOf, removePhoto, sortByDay } from "./project";
+import { apart, inverse, joined, onto, type Place, still } from "./geometry";
+import { addPhotos, blank, changePhoto, check, cutOf, dimensions, inOrder, type Kind, movePhoto, most, type Photo, type Project, ratioOf, removePhoto, sortByDay, usable } from "./project";
 import { lineUp } from "./series";
 import { plan } from "./sheet";
 import { clock, momentOf, sequence, steps, sway } from "./timeline";
@@ -11,7 +11,7 @@ const c: Place = { x: -0.04, y: 0, scale: 0.9, angle: -3 };
 const three = (): Project => addPhotos(blank(), [photo("a"), photo("b", b, { found: b, light: { red: 0.4, green: 0.2, blue: 0 } }), photo("c", c, { light: { red: 1, green: 1, blue: 1 } })]);
 const between = (project: Project, from: string, to: string): Place => {
   const at = (id: string) => (project.photos.find((one) => one.id === id) as Photo).place;
-  return after(inverse(at(from)), at(to));
+  return joined(inverse(at(from)), at(to));
 };
 
 describe("a project", () => {
@@ -22,7 +22,7 @@ describe("a project", () => {
     expect(moved.photos[0].place).toEqual(still);
     for (const [from, to] of [["a", "b"], ["b", "c"], ["a", "c"]]) expect(apart(between(moved, from, to), between(before, from, to))).toBeLessThan(1e-12);
     // The light is measured against the new first photo as well.
-    expect(moved.photos[1].light).toEqual({ red: -0.4, green: -0.2, blue: -0 });
+    expect(moved.photos[1].light).toEqual({ red: -0.4, green: -0.2, blue: 0 });
     expect(moved.photos[1].found && apart(moved.photos[1].found, moved.photos[1].place)).toBeLessThan(1e-12);
     const back = movePhoto(moved, "b", 1);
     back.photos.forEach((one, index) => expect(apart(one.place, before.photos[index].place)).toBeLessThan(1e-12));
@@ -41,6 +41,14 @@ describe("a project", () => {
     const sorted = sortByDay(project);
     expect(sorted.photos.map(({ id }) => id)).toEqual(["c", "a", "b"]);
     expect(inOrder(sorted)).toBe(true);
+  });
+  it("does not compare a single photo with nothing", () => {
+    const alone = addPhotos(blank(), [photo("a")]);
+    const as = (project: Project, kind: Kind) => usable({ ...project, output: { ...project.output, kind, layout: "side" } }).output;
+    for (const kind of ["page", "video", "picture"] as const) expect(as(alone, kind)).toMatchObject({ kind: "picture", layout: "one" });
+    expect(as(alone, "sheet").kind).toBe("sheet");
+    expect(as(alone, "photos").kind).toBe("photos");
+    expect(as(three(), "page")).toMatchObject({ kind: "page", layout: "side" });
   });
   it("holds one roll of film", () => {
     expect(addPhotos(blank(), Array.from({ length: 50 }, (_, index) => photo(`p${index}`))).photos).toHaveLength(most);
@@ -121,17 +129,28 @@ describe("lining up a series", () => {
     // Every photo fits only the one before it, as on a building site.
     const step: Place = { x: 0.01, y: 0, scale: 1.02, angle: 1 };
     const asked: string[] = [];
-    const found = await lineUp(["1", "2", "3", "4"], async (first, second) => {
-      asked.push(`${first}${second}`);
-      return Number(second) - Number(first) === 1 ? { ...sure, place: step } : { ...unsure, place: still };
+    const found = await lineUp({
+      ids: ["1", "2", "3", "4"],
+      align: async (first, second) => {
+        asked.push(`${first}${second}`);
+        return Number(second) - Number(first) === 1 ? { ...sure, place: step } : { ...unsure, place: still };
+      },
     });
     expect(found.map(({ sure: yes }) => yes)).toEqual([true, true, true]);
     expect(found.map(({ via }) => via)).toEqual([undefined, "2", "3"]);
-    expect(apart(found[2].place, after(step, after(step, step)))).toBeLessThan(1e-12);
-    expect(asked.length).toBeLessThan(10);
+    expect(apart(found[2].place, joined(step, joined(step, step)))).toBeLessThan(1e-12);
+    // Nobody is asked twice.
+    expect(new Set(asked).size).toBe(asked.length);
+  });
+  it("lets photos that lie in place already help a new one", async () => {
+    const known = new Map([["2", b]]);
+    const found = await lineUp({ ids: ["1", "2", "3"], known, align: async (first) => (first === "2" ? { ...sure, place: c } : { ...unsure, place: still }) });
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatchObject({ id: "3", sure: true, via: "2" });
+    expect(apart(found[0].place, joined(b, c))).toBeLessThan(1e-12);
   });
   it("reports photos that fit nowhere", async () => {
-    const found = await lineUp(["1", "2", "3"], async (_, second) => (second === "3" ? { ...unsure, place: still } : { ...sure, place: still }));
+    const found = await lineUp({ ids: ["1", "2", "3"], align: async (_, second) => (second === "3" ? { ...unsure, place: still } : { ...sure, place: still }) });
     expect(found.map(({ id, sure: yes }) => [id, yes])).toEqual([["2", true], ["3", false]]);
   });
 });

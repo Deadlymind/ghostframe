@@ -3,7 +3,7 @@
 // small, and undoing a step means going back to an older copy of it.
 
 import { sound } from "./exif";
-import { after, clamp, type Cut, covering, inverse, onto, type Place, sane, shared, type Size, still, upright } from "./geometry";
+import { clamp, type Cut, covering, inverse, joined, onto, type Place, sane, shared, type Size, still, upright } from "./geometry";
 import type { Light } from "./tone";
 
 export type Photo = Size & {
@@ -96,8 +96,8 @@ export function rebase(photos: Photo[], was?: string): Photo[] {
     const own = old ? nothing : photo.light;
     return {
       ...photo,
-      place: sane(after(back, photo.place)),
-      found: found && first.found ? sane(after(inverse(first.found), found)) : null,
+      place: sane(joined(back, photo.place)),
+      found: found && first.found ? sane(joined(inverse(first.found), found)) : null,
       light: own && light ? { red: own.red - light.red, green: own.green - light.green, blue: own.blue - light.blue } : null,
     };
   });
@@ -137,6 +137,14 @@ export function sortByDay(project: Project): Project {
   );
 }
 export const inOrder = (project: Project): boolean => sortByDay(project) === project;
+
+/** With a single photo there is nothing to compare and nothing to move. */
+export function usable(project: Project): Project {
+  const { photos, output } = project;
+  if (photos.length > 1) return project;
+  const kind = output.kind === "page" || output.kind === "video" ? "picture" : output.kind;
+  return { ...project, output: { ...output, kind, layout: "one" } };
+}
 
 export function ratioOf(project: Pick<Project, "photos" | "frame">): number {
   const [first] = project.photos;

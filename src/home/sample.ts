@@ -29,3 +29,13 @@ export function pixelsOf(image: CanvasImageSource, size: Size, longest: number):
   c.drawImage(image, 0, 0, canvas.width, canvas.height);
   return { width: canvas.width, height: canvas.height, data: c.getImageData(0, 0, canvas.width, canvas.height).data };
 }
+
+/** Six photos taken by hand from about the same spot, with the day of each. The editor opens with them. */
+export const handHeld = [
+  ["roll-1", "2023-07-09"],
+  ["roll-2", "2023-09-24"],
+  ["roll-3", "2023-10-22"],
+  ["roll-4", "2024-01-14"],
+  ["roll-5", "2024-04-21"],
+  ["roll-6", "2024-06-16"],
+] as const;

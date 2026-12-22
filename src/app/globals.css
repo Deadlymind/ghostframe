@@ -31,7 +31,9 @@
   --k-display: var(--type);
   color-scheme: light;
 }
-:root.dark {
+/* The camera is a dark room in both themes. */
+:root.dark,
+.camera {
   --ground: #1f0a0d;
   --panel: #341317;
   --well: #150608;

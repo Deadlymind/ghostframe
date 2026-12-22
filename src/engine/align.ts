@@ -10,7 +10,7 @@
 
 import { fourier } from "./fft";
 import { type Field, fit, type Grey, outlines, shrink } from "./features";
-import { after, apart, half, inverse, type Place, radians, type Size, still, upright } from "./geometry";
+import { apart, half, inverse, joined, type Place, radians, type Size, still, upright } from "./geometry";
 
 /** A photo prepared for matching: its outlines in several sizes. */
 export type Study = { size: Size; levels: Field[] };
@@ -306,7 +306,7 @@ function climb(value: (place: Place) => number, start: Candidate, unit: number, 
     }
     // Going on in the same direction is often right, since turn and shift depend on each other.
     if (better) {
-      const further = after(after(place, inverse(before)), place);
+      const further = joined(joined(place, inverse(before)), place);
       const there = value(further);
       if (there > top) {
         place = further;

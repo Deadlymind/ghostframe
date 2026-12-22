@@ -24,7 +24,7 @@ const about = {
 export default function Home() {
   return (
     <>
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(about) }} />
+      <script type="application/ld+json">{JSON.stringify(about)}</script>
       <Hero />
       <Year />
       <Itself />

@@ -1,4 +1,4 @@
-/* Black film with two rows of sprocket holes. `--behind` is the colour seen through them. */
+/* Black film with two rows of sprocket holes. `--behind` is the light seen through them. */
 .film {
   --holes: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='10'%3E%3Crect x='5' width='10' height='10' rx='2'/%3E%3C/svg%3E");
   position: relative;
@@ -12,7 +12,7 @@
   position: absolute;
   inset-inline: 0;
   height: 10px;
-  background: var(--behind, var(--ground));
+  background: var(--behind, var(--line));
   mask: var(--holes) 0 0 / 20px 10px repeat-x;
   pointer-events: none;
 }

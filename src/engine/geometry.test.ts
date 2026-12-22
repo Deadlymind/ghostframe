@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { after, apart, around, corners, covering, half, inverse, onto, type Place, pinch, sane, shared, still, upright } from "./geometry";
+import { apart, around, corners, covering, half, inverse, joined, onto, type Place, pinch, sane, shared, still, upright } from "./geometry";
 
 const one: Place = { x: 0.05, y: -0.02, scale: 1.2, angle: 7 };
 const two: Place = { x: -0.03, y: 0.04, scale: 0.8, angle: -12 };
@@ -8,12 +8,12 @@ const portrait = { width: 800, height: 1200 };
 
 describe("placements", () => {
   it("undo each other", () => {
-    expect(apart(after(one, inverse(one)), still)).toBeLessThan(1e-12);
-    expect(apart(after(inverse(one), after(one, two)), two)).toBeLessThan(1e-12);
+    expect(apart(joined(one, inverse(one)), still)).toBeLessThan(1e-12);
+    expect(apart(joined(inverse(one), joined(one, two)), two)).toBeLessThan(1e-12);
   });
   it("follow a point", () => {
     const spot = { x: 0.1, y: 0.2 };
-    const there = onto(after(one, two), spot);
+    const there = onto(joined(one, two), spot);
     const steps = onto(one, onto(two, spot));
     expect(there.x).toBeCloseTo(steps.x, 12);
     expect(there.y).toBeCloseTo(steps.y, 12);

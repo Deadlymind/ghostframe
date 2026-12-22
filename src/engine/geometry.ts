@@ -37,7 +37,7 @@ export function onto(place: Place, spot: Spot): Spot {
 }
 
 /** First `inner`, then `outer`. */
-export function after(outer: Place, inner: Place): Place {
+export function joined(outer: Place, inner: Place): Place {
   const middle = onto(outer, inner);
   return { x: middle.x, y: middle.y, scale: outer.scale * inner.scale, angle: upright(outer.angle + inner.angle) };
 }

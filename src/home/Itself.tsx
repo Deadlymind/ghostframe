@@ -13,6 +13,7 @@ import { calm, inkOf, sharpen, useSize } from "@/ui/size";
 import { useLocale } from "@/use-locale";
 import { useNear } from "./near";
 import { sample, sizeOf } from "./sample";
+import { tried as before } from "./tried";
 
 const first = "roll-1";
 const others = { autumn: "roll-3", elsewhere: "elsewhere" } as const;
@@ -21,6 +22,8 @@ type Phase = "apart" | "searching" | "found" | "unsure" | "failed";
 type Found = Match & { seconds: number };
 const { angles: columns, scales: rows } = everything;
 const cells = columns * rows;
+/** What the search found for these pairs when the page was made. Pressing the button does it again, live. */
+const finished = (which: Which): number[] => Array.from({ length: cells }, (_, index) => Number(before[which].values.slice(index * 2, index * 2 + 2)) / 100);
 
 export function Itself() {
   const language = useLocale();
@@ -33,12 +36,12 @@ export function Itself() {
   const photos = useRef<Layer[]>([]);
   const tray = useRef<Tray | null>(null);
   const place = useRef<Place>(still);
-  const values = useRef<number[]>([]);
+  const values = useRef<number[]>(finished("autumn"));
   const aligner = useRef<Aligner | null>(null);
   const turn = useRef(0);
   const [which, setWhich] = useState<Which>("autumn");
   const [phase, setPhase] = useState<Phase>("apart");
-  const [tried, setTried] = useState(0);
+  const [tried, setTried] = useState(cells);
   const [found, setFound] = useState<Found | null>(null);
 
   const draw = useCallback(() => {
@@ -65,7 +68,7 @@ export function Itself() {
       for (let column = 0; column < columns; column += 1) {
         const value = values.current[row * columns + column];
         const strength = value === undefined ? 0 : (value / top) ** 2;
-        c.globalAlpha = value === undefined ? 0.16 : 1;
+        c.globalAlpha = value === undefined ? 0.35 : 1;
         c.fillStyle = ink.second;
         // Each dot is a turn and a size. The better the outlines fit, the larger it is.
         const radius = (Math.min(w, h) / 2) * (0.16 + 0.8 * strength);
@@ -75,15 +78,17 @@ export function Itself() {
       }
     }
     c.globalAlpha = 1;
-    if (!found || !(phase === "found" || phase === "unsure") || !values.current.length) return;
-    const x = ((found.place.angle / everything.angle + 1) / 2) * (columns - 1) + 0.5;
-    const y = ((Math.log(found.place.scale) / Math.log(everything.bigger) + 1) / 2) * (rows - 1) + 0.5;
+    // The ring marks the winner, if there is one.
+    const best = phase === "apart" ? before[which] : phase === "found" && found ? { sure: found.sure, ...found.place } : null;
+    if (!best?.sure) return;
+    const x = ((best.angle / everything.angle + 1) / 2) * (columns - 1) + 0.5;
+    const y = ((Math.log(best.scale) / Math.log(everything.bigger) + 1) / 2) * (rows - 1) + 0.5;
     c.strokeStyle = ink.first;
     c.lineWidth = Math.max(2, target.width / 170);
     c.beginPath();
     c.arc(x * w, y * h, Math.min(w, h) * 1.5, 0, Math.PI * 2);
     c.stroke();
-  }, [found, phase]);
+  }, [found, phase, which]);
 
   useEffect(() => {
     if (!near) return;
@@ -123,9 +128,9 @@ export function Itself() {
   const reset = (next: Which) => {
     turn.current += 1;
     place.current = still;
-    values.current = [];
+    values.current = finished(next);
     setWhich(next);
-    setTried(0);
+    setTried(cells);
     setFound(null);
     setPhase("apart");
     draw();
@@ -174,7 +179,7 @@ export function Itself() {
   const number = (value: number, digits = 1) => value.toLocaleString(language, { maximumFractionDigits: digits });
   const lead = found ? leadOf(found) : 0;
   const verdict = {
-    apart: t("{count} combinations of turn and size are waiting to be tried, each with every shift.", { count: number(cells) }),
+    apart: t("Every dot is one of {count} combinations of turn and size, each tried with every shift. The larger the dot, the better the outlines fit.", { count: number(cells) }),
     searching: t("{done} of {count} tried", { done: number(tried), count: number(cells) }),
     found: found
       ? t("Found in {seconds} seconds: turned by {angle}° and scaled to {percent} %. This fits {lead} times better than any other position.", { seconds: number(found.seconds), angle: number(found.place.angle), percent: number(found.place.scale * 100, 0), lead: number(lead) })

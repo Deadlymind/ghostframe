@@ -1,10 +1,11 @@
 // The engine is tested on the sample scene, where the true position of every photo is known.
 import { describe, expect, it, vi } from "vitest";
-import { months, roll } from "../../scripts/samples/roll";
+import { elsewhere, months, roll } from "../../scripts/samples/roll";
 import { type Hold, photograph, type Shot } from "../../scripts/samples/scene";
 import { align, everything, search, study } from "./align";
 import { luma } from "./features";
 import { apart, inverse, type Place, still } from "./geometry";
+import { tried as shown } from "../home/tried";
 import { gauge, meter } from "./score";
 import { matchLight, relight } from "./tone";
 
@@ -105,6 +106,21 @@ it("reports every line of the map while it works", () => {
   const best = tried.values.indexOf(Math.max(...tried.values));
   expect(Math.abs(tried.angles[best % tried.angles.length] - match.place.angle)).toBeLessThan(3);
   expect(Math.abs(Math.log(tried.scales[Math.floor(best / tried.angles.length)] / match.place.scale))).toBeLessThan(0.08);
+});
+
+it("would find the maps that the home page shows at first", () => {
+  const read = (values: string) => Array.from({ length: everything.angles * everything.scales }, (_, index) => Number(values.slice(index * 2, index * 2 + 2)) / 100);
+  for (const [sample, map] of [[roll[2], shown.autumn], [elsewhere, shown.elsewhere]] as const) {
+    const { match, tried } = search(july, seen(sample.shot), everything);
+    expect(match.sure).toBe(map.sure);
+    const values = read(map.values);
+    // The page used larger copies of the photos, so the values differ a little.
+    const off = tried.values.reduce((sum, value, index) => sum + Math.abs(value - values[index]), 0) / values.length;
+    expect(off).toBeLessThan(0.05);
+    if (!map.sure) continue;
+    expect(map.angle).toBeCloseTo(match.place.angle, 0);
+    expect(map.scale).toBeCloseTo(match.place.scale, 1);
+  }
 });
 
 it("scores a photo higher the closer it is", () => {

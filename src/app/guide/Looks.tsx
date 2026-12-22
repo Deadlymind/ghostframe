@@ -45,6 +45,7 @@ function One({ look, layers }: { look: Look; layers: [Layer, Layer] | null }) {
     observer.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
     return () => observer.disconnect();
   }, [look, layers, size, on]);
+  // biome-ignore lint/a11y/noAriaHiddenOnFocusable: a canvas cannot take the focus, and the text below says the same
   return <canvas ref={canvas} aria-hidden="true" />;
 }
 

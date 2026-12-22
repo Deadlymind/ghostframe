@@ -32,13 +32,20 @@ const mark: Spot = { x: -0.052, y: 0.058 };
 const enough = 95.5;
 
 type State = "loading" | "apart" | "searching" | "matched";
-type Look = { width: number; height: number; k: number; x: number; y: number };
-/** How the photo fills the stage: its sky behind the headline, the house in view on a phone. */
+type Look = { width: number; height: number; k: number; x: number; y: number; sky: number };
+/** Width and height of the photos in parts of their diagonal. */
+const [across, down] = [0.83205, 0.5547];
+/**
+ * How the photo fills the stage: its sky behind the headline, house and tree in
+ * view. On a narrow screen the headline needs more sky than the photo has, so
+ * the photo starts further down. `sky` is what is missing above it.
+ */
 function lookAt({ width, height }: { width: number; height: number }): Look {
-  const [across, down] = [0.83205, 0.5547];
-  const k = Math.max(width / across, height / down);
-  const [fx, fy] = width < height * 1.1 ? [0.64, 1] : [0.5, 0.88];
-  return { width, height, k, x: (across * k) / 2 - (across * k - width) * fx, y: (down * k) / 2 - (down * k - height) * fy };
+  const narrow = width < height * 1.1;
+  const k = Math.max(width / across, (height * (narrow ? 0.8 : 1)) / down);
+  const [fx, fy] = narrow ? [0.6, 1] : [0.5, 0.88];
+  const y = (down * k) / 2 - (down * k - height) * fy;
+  return { width, height, k, x: (across * k) / 2 - (across * k - width) * fx, y, sky: Math.max(0, y - (down * k) / 2) };
 }
 
 type Pictures = { layers: [Layer, Layer]; score: (place: Place) => number };
@@ -86,15 +93,21 @@ export function Hero() {
       const scene = () => c.setTransform(look.k * scale, 0, 0, look.k * scale, look.x * scale, look.y * scale);
       if (colours.current) {
         const [before, after] = source.layers;
-        scene();
-        lay(c, { ...after, place: place.current });
+        const show = (layer: Layer) => {
+          scene();
+          lay(c, layer);
+          if (look.sky <= 0) return;
+          // The uppermost rows of the photo go on to the top. They are sky.
+          c.setTransform(scale, 0, 0, scale, 0, 0);
+          c.drawImage(layer.image, 0, 0, layer.size.width, 8, look.x - (across * look.k) / 2, 0, across * look.k, look.sky + 1);
+        };
+        show({ ...after, place: place.current });
         c.save();
         c.setTransform(1, 0, 0, 1, 0, 0);
         c.beginPath();
         c.rect(0, 0, target.width * split.current, target.height);
         c.clip();
-        scene();
-        lay(c, before);
+        show(before);
         c.restore();
       } else {
         const key = `${ink.first} ${ink.second}`;
@@ -335,6 +348,7 @@ export function Hero() {
         onPointerUp={grip.move.onPointerUp}
         onPointerCancel={grip.move.onPointerCancel}
       >
+        {/* biome-ignore lint/a11y/noAriaHiddenOnFocusable: a canvas cannot take the focus, and the ring speaks for it */}
         <canvas ref={canvas} aria-hidden="true" />
         <div className="hero-copy" aria-hidden="true" data-user-content="">
           <span>{t("Before and after, lined up.")}</span>
@@ -344,12 +358,12 @@ export function Hero() {
         </h1>
         {!matched && (
           <>
-            <div className="hero-mark hero-mark-first">
+            <div className="mark mark-first">
               <RingMark kind="first" />
             </div>
             <div
               ref={ring}
-              className="hero-mark hero-mark-second"
+              className="mark mark-second"
               role="application"
               // biome-ignore lint/a11y/noNoninteractiveTabindex: this is a control of its own, moved with the arrow keys
               tabIndex={0}
@@ -365,7 +379,7 @@ export function Hero() {
             >
               <RingMark kind="second" />
               <span
-                className="hero-knob"
+                className="mark-knob"
                 onPointerDown={(event) => {
                   if (free) grab(event, "turn");
                 }}
@@ -389,7 +403,7 @@ export function Hero() {
               step={0.5}
               value={line}
               aria-label={t("Line between the photos")}
-              aria-valuetext={t("{percent} {name}", { percent: `${Math.round(line)} %`, name: july })}
+              aria-valuetext={`${Math.round(line)} %`}
               onChange={(event) => {
                 const next = Number(event.target.value);
                 split.current = next / 100;

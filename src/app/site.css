@@ -74,22 +74,50 @@
 .top .k-loadout {
   border-radius: 3px;
 }
-/* The lamp in the header is lit when the room is dark. */
-.dark .lamp {
-  color: var(--red);
+/* The lamp in the header is lit when the room is dark. Its name says what a press will do. */
+.lamp {
+  position: relative;
 }
 .dark .lamp svg {
+  color: var(--red);
   fill: var(--red);
 }
-.top-menu {
+.lamp-name {
+  position: absolute;
+  z-index: 30;
+  inset-block-start: calc(100% + 4px);
+  inset-inline-end: 50%;
+  translate: 50% 0;
+  padding: 5px 10px;
+  background: var(--ink);
+  color: var(--ground);
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.14s;
+}
+:dir(rtl) .lamp-name {
+  translate: -50% 0;
+}
+.lamp:is(:hover, :focus-visible) .lamp-name {
+  opacity: 1;
+}
+.dark .when-light,
+:root:not(.dark) .when-dark {
+  display: none;
+}
+/* The three lines are only for screens where the page links have no room. */
+.top .top-menu {
   display: none;
 }
 @media (max-width: 860px) {
   .top-pages {
     display: none;
   }
-  .top-menu {
-    display: grid;
+  .top .top-menu {
+    display: inline-grid;
   }
   .top {
     min-height: 56px;

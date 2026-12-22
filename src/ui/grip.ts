@@ -64,6 +64,7 @@ export function nudge(key: { key: string; shiftKey: boolean; ctrlKey?: boolean; 
   if (key.ctrlKey || key.metaKey || key.altKey) return undefined;
   const step = pixel * (key.shiftKey ? 10 : 1);
   const turn = key.shiftKey ? 1 : 0.1;
+  const size = key.shiftKey ? 1.01 : 1.002;
   switch (key.key) {
     case "ArrowLeft":
       return { ...place, x: place.x - step };
@@ -81,12 +82,13 @@ export function nudge(key: { key: string; shiftKey: boolean; ctrlKey?: boolean; 
     case ">":
     case ":":
       return around(place, pivot, 1, turn);
+    // On many keyboards the plus sits above the equals sign, and the underscore above the minus.
     case "+":
     case "=":
-      return around(place, pivot, 1 + (key.shiftKey && key.key === "=" ? 0.01 : 0.002), 0);
+      return around(place, pivot, size, 0);
     case "-":
     case "_":
-      return around(place, pivot, 1 / (key.key === "_" ? 1.01 : 1.002), 0);
+      return around(place, pivot, 1 / size, 0);
     default:
       return undefined;
   }

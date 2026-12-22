@@ -45,9 +45,8 @@ export function print(c: Pen, cut: Cut, width: number, height: number, layer: La
 
 /** One photo turning into another. Where the second one does not reach, the ground comes up. */
 export function melt(c: Pen, cut: Cut, width: number, height: number, from: Layer, to: Layer, blend: number, ground: string): void {
-  if (blend >= 1) return print(c, cut, width, height, to, ground);
-  print(c, cut, width, height, from, ground);
-  if (blend <= 0) return;
+  print(c, cut, width, height, blend >= 1 ? to : from, ground);
+  if (blend <= 0 || blend >= 1) return;
   c.save();
   c.beginPath();
   c.rect(0, 0, width, height);

@@ -51,11 +51,29 @@
 }
 .guide-save dl {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
-  gap: 26px clamp(20px, 3vw, 48px);
+  gap: 20px;
+}
+.guide-save dl > div {
+  display: grid;
+  grid-template-columns: minmax(0, 13rem) minmax(0, 60ch);
+  gap: 6px 28px;
+}
+@media (min-width: 1180px) {
+  .guide-save dl {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 34px;
+  }
+  .guide-save dl > div {
+    align-content: start;
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 620px) {
+  .guide-save dl > div {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 .guide-save dt {
-  margin-block-end: 6px;
   font-size: 21px;
   font-weight: 700;
   letter-spacing: -0.02em;

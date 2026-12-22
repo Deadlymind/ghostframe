@@ -1,0 +1,411 @@
+// The main journeys: the photo in your hand on the first page, a roll that lines
+// itself up, photos of one's own, every kind of file, and all of it on a phone.
+import { readFileSync } from "node:fs";
+import { expect, type Locator, type Page, test } from "@playwright/test";
+import { overflow, settle, shoot, sizes, watch } from "./site";
+
+const film = (page: Page): Locator => page.getByRole("listbox", { name: "Photos" });
+const frames = (page: Page): Locator => film(page).getByRole("option");
+const match = (page: Page): Locator => page.locator(".match strong").first();
+const value = (page: Page, name: string): Locator => page.getByRole("spinbutton", { name, exact: true });
+
+async function open(page: Page): Promise<void> {
+  await page.goto("/editor/");
+  await expect(frames(page)).toHaveCount(6);
+  await settle(page);
+}
+async function lineUp(page: Page): Promise<void> {
+  await page.getByRole("button", { name: "Line up all photos" }).click();
+  await expect(page.getByText("5 photos are in place.")).toBeVisible({ timeout: 45_000 });
+}
+async function saved(page: Page, act: () => Promise<unknown>): Promise<{ name: string; bytes: Buffer }> {
+  const [download] = await Promise.all([page.waitForEvent("download", { timeout: 60_000 }), act()]);
+  return { name: download.suggestedFilename(), bytes: readFileSync(await download.path()) };
+}
+/** Real photographs from the samples, under the names that a phone would give them. */
+const photo = (file: string, name: string) => ({ name, mimeType: "image/webp", buffer: readFileSync(`public/samples/${file}.webp`) });
+async function add(page: Page, files: { name: string; mimeType: string; buffer: Buffer }[]): Promise<void> {
+  const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.getByRole("button", { name: "Add photos" }).first().click()]);
+  await chooser.setFiles(files);
+}
+/** Width and height written in a JPEG file. */
+function jpegSize(bytes: Buffer): [number, number] {
+  let at = 2;
+  while (at < bytes.length) {
+    const kind = bytes[at + 1];
+    if (kind >= 0xc0 && kind <= 0xc3) return [bytes.readUInt16BE(at + 7), bytes.readUInt16BE(at + 5)];
+    at += 2 + bytes.readUInt16BE(at + 2);
+  }
+  throw new Error("No size in this file");
+}
+function zipNames(bytes: Buffer): string[] {
+  const names: string[] = [];
+  for (let at = bytes.indexOf("PK\x01\x02", 0, "latin1"); at >= 0; at = bytes.indexOf("PK\x01\x02", at + 4, "latin1")) names.push(bytes.subarray(at + 46, at + 46 + bytes.readUInt16LE(at + 28)).toString("utf8"));
+  return names;
+}
+
+test.describe("the first page", () => {
+  test("two exposures become one with the keyboard alone", async ({ page }) => {
+    const problems = watch(page);
+    await page.goto("/");
+    const ring = page.getByRole("application", { name: "Red photo" });
+    const hero = page.locator(".hero");
+    await expect(hero).toHaveAttribute("data-state", "apart");
+    await settle(page, 700);
+    const score = async () => Number(await page.locator(".console-score strong").textContent());
+    expect(await score()).toBeLessThan(50);
+    await ring.focus();
+    // Turned by 4.6 degrees and 7 percent too large.
+    for (let step = 0; step < 4; step += 1) await page.keyboard.press("Shift+Period");
+    for (let step = 0; step < 6; step += 1) await page.keyboard.press(".");
+    for (let step = 0; step < 34; step += 1) await page.keyboard.press("-");
+    await shoot(page, "ghostframe-home-almost");
+    const away = () =>
+      hero.evaluate((element) => {
+        const at = (name: string) => Number.parseFloat((element as HTMLElement).style.getPropertyValue(name));
+        return [at("--pin-x") - at("--base-x"), at("--pin-y") - at("--base-y")];
+      });
+    for (let step = 0; step < 90; step += 1) {
+      if ((await hero.getAttribute("data-state")) !== "apart") break;
+      const [x, y] = await away();
+      const key = Math.abs(x) > Math.abs(y) ? (x > 0 ? "ArrowLeft" : "ArrowRight") : y > 0 ? "ArrowUp" : "ArrowDown";
+      await page.keyboard.press(Math.max(Math.abs(x), Math.abs(y)) > 24 ? `Shift+${key}` : key);
+    }
+    await expect(hero).toHaveAttribute("data-state", "matched");
+    await expect(page.locator(".console-score strong")).toHaveText("100");
+    const line = page.getByRole("slider", { name: "Line between the photos" });
+    await line.focus();
+    await page.keyboard.press("End");
+    await expect(line).toHaveValue("100");
+    expect(problems).toEqual([]);
+  });
+
+  test("what was lined up there goes on in the editor", async ({ page }) => {
+    await page.goto("/");
+    await expect(page.locator(".hero")).toHaveAttribute("data-state", "apart");
+    await page.getByRole("button", { name: "Let it align itself" }).click();
+    await expect(page.locator(".hero")).toHaveAttribute("data-state", "matched", { timeout: 30_000 });
+    await settle(page, 600);
+    await shoot(page, "ghostframe-home-matched");
+    await page.getByRole("button", { name: "Open this in the editor" }).click();
+    await page.waitForURL("**/editor/");
+    await expect(frames(page)).toHaveCount(2);
+    await expect(frames(page).nth(1)).toHaveAccessibleName(/January 14, 2024, in place/);
+    await expect(match(page)).toHaveText("100");
+  });
+});
+
+test.describe("the editor", () => {
+  test("lines up the sample, and takes it back", async ({ page }) => {
+    const problems = watch(page);
+    await open(page);
+    await expect(match(page)).toHaveText("?");
+    await shoot(page, "ghostframe-table");
+    await page.getByRole("button", { name: "Line up all photos" }).click();
+    await expect(page.getByRole("button", { name: "Stop" })).toBeVisible();
+    await expect(frames(page).nth(2)).toHaveAccessibleName(/being lined up/, { timeout: 20_000 });
+    await shoot(page, "ghostframe-searching");
+    await expect(page.getByText("5 photos are in place.")).toBeVisible({ timeout: 45_000 });
+    for (const index of [1, 2, 3, 4, 5]) await expect(frames(page).nth(index)).toHaveAccessibleName(/in place$/);
+    await settle(page, 400);
+    expect(Number(await match(page).textContent())).toBeGreaterThanOrEqual(99);
+    // The third photo was taken with the camera held crooked, by 6.5 degrees.
+    expect(Number(await value(page, "Turn").inputValue())).toBeCloseTo(6.5, 0);
+    await shoot(page, "ghostframe-aligned");
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect(frames(page).nth(2)).toHaveAccessibleName(/not lined up yet$/);
+    await expect(match(page)).toHaveText("?");
+    await page.keyboard.press("ControlOrMeta+Shift+z");
+    await expect(frames(page).nth(2)).toHaveAccessibleName(/in place$/);
+    expect(problems).toEqual([]);
+  });
+
+  test("moves a photo with the mouse, by numbers and with the keys", async ({ page }) => {
+    await open(page);
+    const ring = page.getByRole("application", { name: /^Move / });
+    const box = await ring.boundingBox();
+    if (!box) throw new Error("There is no ring");
+    const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + 60, y - 30, { steps: 6 });
+    await page.mouse.up();
+    const across = Number(await value(page, "Left or right").inputValue());
+    expect(across).toBeGreaterThan(3);
+    expect(Number(await value(page, "Up or down").inputValue())).toBeCloseTo(-across / 2, 0);
+    // The knob on the ring turns it.
+    await page.mouse.move(x + 60 + 46, y - 30);
+    await page.mouse.down();
+    await page.mouse.move(x + 60, y - 30 + 46, { steps: 8 });
+    await page.mouse.up();
+    expect(Number(await value(page, "Turn").inputValue())).toBeCloseTo(90, 0);
+    await value(page, "Turn").fill("-12.5");
+    await value(page, "Turn").press("Enter");
+    await expect(value(page, "Turn")).toHaveValue("-12.5");
+    await ring.focus();
+    await page.keyboard.press("Shift+Period");
+    await expect(value(page, "Turn")).toHaveValue("-11.50");
+    for (const step of [1, 2, 3, 4]) await test.step(`undo ${step}`, () => page.keyboard.press("ControlOrMeta+z"));
+    await expect(value(page, "Turn")).toHaveValue("0.00");
+    await expect(value(page, "Left or right")).toHaveValue("0.00");
+    await expect(page.getByRole("button", { name: "Undo" }).first()).toBeDisabled();
+  });
+
+  test("shows both photos in five ways, with grid and magnifier", async ({ page }) => {
+    await open(page);
+    await lineUp(page);
+    for (const [key, name] of [["2", "Outlines"], ["3", "See-through"], ["4", "Difference"], ["5", "Blink"]]) {
+      await page.keyboard.press(key);
+      await expect(page.getByRole("radio", { name })).toBeChecked();
+      await settle(page, 150);
+      if (key !== "5") await shoot(page, `ghostframe-look-${name.toLowerCase()}`);
+    }
+    await page.keyboard.press("1");
+    await page.keyboard.press("g");
+    await page.keyboard.press("m");
+    await expect(page.getByRole("button", { name: "Grid" })).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByRole("img", { name: "Magnified point under the ring" })).toBeVisible();
+    await settle(page, 200);
+    await shoot(page, "ghostframe-grid-magnifier");
+  });
+
+  test("changes the order on the film", async ({ page }) => {
+    await open(page);
+    await expect(frames(page).nth(3)).toHaveAccessibleName(/January 14, 2024/);
+    await frames(page).nth(3).focus();
+    await page.keyboard.press("Alt+ArrowLeft");
+    await expect(frames(page).nth(2)).toHaveAccessibleName(/January 14, 2024/);
+    await expect(frames(page).nth(2)).toBeFocused();
+    await page.getByRole("button", { name: "Sort by date" }).click();
+    await expect(frames(page).nth(3)).toHaveAccessibleName(/January 14, 2024/);
+    // By hand: the last frame goes to the front.
+    const [from, to] = [await frames(page).nth(5).boundingBox(), await frames(page).nth(0).boundingBox()];
+    if (!from || !to) throw new Error("There is no film");
+    await page.mouse.move(from.x + from.width / 2, from.y + 30);
+    await page.mouse.down();
+    await page.mouse.move(to.x + 20, to.y + 30, { steps: 10 });
+    await page.mouse.up();
+    await expect(frames(page).nth(0)).toHaveAccessibleName(/June 16, 2024, first photo/);
+    await frames(page).nth(0).focus();
+    await page.keyboard.press("Delete");
+    await expect(frames(page)).toHaveCount(5);
+  });
+
+  test("takes photos of one's own, keeps them, and packs them into a project file", async ({ page }) => {
+    const problems = watch(page);
+    await open(page);
+    await add(page, [photo("roll-3", "IMG_20231022_091500.webp"), photo("roll-1", "IMG_20230709_101500.webp"), photo("roll-4", "IMG_20240114_120000.webp")]);
+    await expect(page.getByText("2 photos are in place.")).toBeVisible({ timeout: 45_000 });
+    await expect(frames(page)).toHaveCount(3);
+    await expect(frames(page).nth(0)).toHaveAccessibleName(/July 9, 2023, first photo/);
+    await expect(frames(page).nth(1)).toHaveAccessibleName(/October 22, 2023, in place/);
+    await page.getByRole("textbox", { name: "Label" }).fill("Autumn");
+    await expect(frames(page).nth(1)).toHaveAccessibleName(/Autumn, in place/);
+    const turn = await value(page, "Turn").inputValue();
+    expect(Number(turn)).toBeCloseTo(6.5, 0);
+    await page.getByRole("button", { name: "Project" }).click();
+    await expect(page.getByText(/^Kept on this device since/)).toBeVisible();
+    await shoot(page, "ghostframe-project-menu");
+    await page.keyboard.press("Escape");
+
+    // A second after the last change, the page can be closed.
+    await page.waitForTimeout(1000);
+    await page.reload();
+    await expect(frames(page)).toHaveCount(3);
+    await expect(frames(page).nth(1)).toHaveAccessibleName(/Autumn, in place/);
+    await expect(value(page, "Turn")).toHaveValue(turn);
+
+    const file = await saved(page, () => page.keyboard.press("ControlOrMeta+Shift+s"));
+    expect(file.name).toBe("Lined up photos.ghostframe");
+    expect(zipNames(file.bytes)[0]).toBe("project.json");
+    expect(zipNames(file.bytes)).toHaveLength(4);
+    await page.getByRole("button", { name: "Project" }).click();
+    await page.getByRole("button", { name: "Start again with the sample photos" }).click();
+    await expect(frames(page)).toHaveCount(6);
+    await page.locator('input[type="file"][accept=".ghostframe"]').setInputFiles({ name: "garden.ghostframe", mimeType: "application/octet-stream", buffer: file.bytes });
+    await expect(frames(page)).toHaveCount(3);
+    await expect(frames(page).nth(1)).toHaveAccessibleName(/Autumn, in place/);
+    expect(problems).toEqual([]);
+  });
+
+  test("says so when a photo shows another place, and when a file is no photo", async ({ page }) => {
+    await open(page);
+    await add(page, [photo("roll-1", "2023-07-09 cabin.webp"), photo("elsewhere", "2024-05-05 lake.webp"), { name: "2024-06-01 broken.png", mimeType: "image/png", buffer: Buffer.from("This is not a picture.") }]);
+    await expect(page.getByText("2024-06-01 broken.png could not be opened.")).toBeVisible();
+    await expect(page.getByText("1 photo did not find its place.")).toBeVisible({ timeout: 45_000 });
+    await expect(frames(page)).toHaveCount(2);
+    await expect(frames(page).nth(1)).toHaveAccessibleName(/not sure$/);
+    await expect(page.locator(".match-words")).toContainText("Not sure: the best position fits only");
+    await shoot(page, "ghostframe-not-sure");
+  });
+
+  test("says what to do when there is no camera", async ({ page }) => {
+    await open(page);
+    await page.getByRole("button", { name: "Camera" }).first().click();
+    await expect(page.getByRole("dialog").getByRole("alert")).toHaveText("Camera unavailable. Allow camera access in your browser or import photos instead.");
+    await shoot(page, "ghostframe-no-camera");
+    await page.getByRole("button", { name: "Close camera" }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  });
+
+  test("levels the horizon with a line, and undoes it", async ({ page }) => {
+    await open(page);
+    await page.getByRole("tab", { name: "Output" }).click();
+    await page.getByRole("button", { name: "Draw along the horizon" }).click();
+    const sheet = page.locator(".preview-level");
+    const box = await sheet.boundingBox();
+    if (!box) throw new Error("There is nothing to draw on");
+    // Ten to one is a slope of 5.71 degrees.
+    await page.mouse.move(box.x + 100, box.y + 200);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 500, box.y + 240, { steps: 5 });
+    await shoot(page, "ghostframe-horizon");
+    await page.mouse.up();
+    await expect(sheet).toBeHidden();
+    expect(Number(await value(page, "Straighten").inputValue())).toBeCloseTo(5.71, 1);
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect(value(page, "Straighten")).toHaveValue("0.00");
+  });
+
+  test("starts from nothing", async ({ page }) => {
+    await open(page);
+    for (let left = 5; left >= 0; left -= 1) {
+      await page.keyboard.press("Delete");
+      if (left) await expect(frames(page)).toHaveCount(left);
+    }
+    await expect(page.getByRole("heading", { name: "Two photos of the same place" })).toBeVisible();
+    await shoot(page, "ghostframe-empty");
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect(frames(page)).toHaveCount(1);
+    await expect(page.getByText("This is the first photo. Add a second one of the same place.")).toBeVisible();
+    await shoot(page, "ghostframe-one-photo");
+  });
+});
+
+test.describe("what comes out", () => {
+  test.beforeEach(async ({ page }) => {
+    await open(page);
+    await lineUp(page);
+    await page.getByRole("button", { name: "See the result" }).click();
+  });
+  const choose = (page: Page, name: RegExp) => page.getByRole("radio", { name }).check({ force: true });
+
+  test("a video with a known length", async ({ page }) => {
+    test.setTimeout(120_000);
+    await expect(page.getByRole("img", { name: "Preview of the video" })).toBeVisible();
+    await page.keyboard.press("Space");
+    await expect(page.getByRole("button", { name: "Pause" })).toBeVisible();
+    await page.keyboard.press("Space");
+    await expect(page.getByRole("button", { name: "Play" })).toBeVisible();
+    await shoot(page, "ghostframe-output-video");
+    const still = await saved(page, () => page.getByRole("button", { name: "Save frame as PNG" }).click());
+    expect(still.bytes.subarray(1, 4).toString("latin1")).toBe("PNG");
+    expect([still.bytes.readUInt32BE(16), still.bytes.readUInt32BE(20)]).toEqual([1620, 1080]);
+    await value(page, "Duration").fill("2");
+    await page.getByRole("combobox", { name: "Shorter side" }).selectOption("720");
+    await expect(page.getByText("1,080 × 720 pixels, 2 seconds")).toBeVisible();
+    const film = await saved(page, () => page.getByRole("button", { name: "Save video" }).click());
+    expect(film.name).toBe("Lined up photos.mp4");
+    expect(film.bytes.subarray(4, 8).toString("latin1")).toBe("ftyp");
+    const at = film.bytes.indexOf("mvhd", 0, "latin1");
+    expect(at).toBeGreaterThan(0);
+    expect(film.bytes.readUInt32BE(at + 20) / film.bytes.readUInt32BE(at + 16)).toBeCloseTo(2, 1);
+    // And a browser can play it.
+    const played = await page.evaluate(async (data) => {
+      const video = document.createElement("video");
+      video.muted = true;
+      video.src = `data:video/mp4;base64,${data}`;
+      await new Promise((resolve, reject) => {
+        video.onloadeddata = resolve;
+        video.onerror = () => reject(new Error(video.error?.message));
+      });
+      return [video.videoWidth, video.videoHeight, video.duration];
+    }, film.bytes.toString("base64"));
+    expect(played.slice(0, 2)).toEqual([1080, 720]);
+    expect(played[2]).toBeCloseTo(2, 1);
+  });
+
+  test("a comparison page, a picture, a contact sheet and all photos", async ({ page, context }) => {
+    test.setTimeout(120_000);
+    await choose(page, /^Comparison page/);
+    await expect(page.getByRole("img", { name: "Preview of the comparison page" })).toBeVisible();
+    await settle(page);
+    await shoot(page, "ghostframe-output-page");
+    const html = await saved(page, () => page.keyboard.press("ControlOrMeta+s"));
+    expect(html.name).toBe("Lined up photos.html");
+    const other = await context.newPage();
+    await other.setContent(html.bytes.toString("utf8"));
+    await other.getByRole("slider", { name: "Line between the photos" }).fill("20");
+    expect(await other.evaluate(() => [...document.images].map((image) => [image.naturalWidth, image.naturalHeight]))).toEqual([[1620, 1080], [1620, 1080]]);
+    expect(await other.locator("div").first().evaluate((element) => element.style.getPropertyValue("--at"))).toBe("20%");
+    await shoot(other, "ghostframe-saved-page");
+    await other.close();
+
+    await choose(page, /^Picture/);
+    await page.getByRole("checkbox", { name: "Dates" }).check();
+    await settle(page);
+    await shoot(page, "ghostframe-output-picture");
+    const picture = await saved(page, () => page.getByRole("button", { name: "Save picture" }).click());
+    // Twice 1620 pixels and the gap.
+    expect(jpegSize(picture.bytes)).toEqual([3253, 1080]);
+
+    await choose(page, /^Contact sheet/);
+    await page.getByRole("textbox", { name: "Title" }).fill("Cabin");
+    await settle(page);
+    await shoot(page, "ghostframe-output-sheet");
+    const sheet = await saved(page, () => page.getByRole("button", { name: "Save contact sheet" }).click());
+    expect(sheet.name).toBe("Cabin.jpg");
+    expect(jpegSize(sheet.bytes)[0]).toBe(2600);
+
+    await choose(page, /^Aligned photos/);
+    await settle(page);
+    await shoot(page, "ghostframe-output-photos");
+    const zip = await saved(page, () => page.getByRole("button", { name: "Save photos" }).click());
+    expect(zip.name).toBe("Cabin.zip");
+    expect(zipNames(zip.bytes)).toEqual(["1 2023-07-09.jpg", "2 2023-09-24.jpg", "3 2023-10-22.jpg", "4 2024-01-14.jpg", "5 2024-04-21.jpg", "6 2024-06-16.jpg"]);
+  });
+});
+
+test.describe("on a phone", () => {
+  test.use({ viewport: sizes.phone, hasTouch: true, isMobile: true });
+
+  test("lines up, compares and saves", async ({ page }) => {
+    const problems = watch(page);
+    await open(page);
+    await shoot(page, "ghostframe-phone-table");
+    await lineUp(page);
+    await settle(page, 300);
+    await shoot(page, "ghostframe-phone-aligned");
+    // The picture stays while the settings below it are scrolled.
+    await page.getByRole("heading", { name: "Light" }).scrollIntoViewIfNeeded();
+    await settle(page, 200);
+    await expect(page.locator(".stage")).toBeInViewport({ ratio: 0.99 });
+    await expect(page.getByRole("button", { name: "Save video" })).toBeInViewport({ ratio: 0.99 });
+    await shoot(page, "ghostframe-phone-settings");
+    await page.getByRole("tab", { name: "Output" }).tap();
+    await page.getByRole("radio", { name: /^Picture/ }).check({ force: true });
+    await settle(page, 200);
+    await shoot(page, "ghostframe-phone-output");
+    const picture = await saved(page, () => page.getByRole("button", { name: "Save picture" }).tap());
+    expect(jpegSize(picture.bytes)).toEqual([3253, 1080]);
+    expect(await overflow(page)).toEqual([]);
+    expect(problems).toEqual([]);
+  });
+
+  test("two fingers move, turn and resize the photo", async ({ page }) => {
+    await open(page);
+    const box = await page.locator(".stage").boundingBox();
+    if (!box) throw new Error("There is no stage");
+    const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+    const touch = await page.context().newCDPSession(page);
+    const send = (type: "touchStart" | "touchMove" | "touchEnd", points: [number, number][]) => touch.send("Input.dispatchTouchEvent", { type, touchPoints: points.map(([px, py], id) => ({ x: px, y: py, id })) });
+    await send("touchStart", [[x - 60, y], [x + 60, y]]);
+    for (let step = 1; step <= 6; step += 1) await send("touchMove", [[x - 60 - step * 5, y], [x + 60 + step * 5, y]]);
+    await shoot(page, "ghostframe-phone-two-fingers");
+    await send("touchEnd", []);
+    // From 120 to 180 pixels apart.
+    expect(Number(await value(page, "Size").inputValue())).toBeCloseTo(150, 0);
+    await page.getByRole("button", { name: "Undo" }).first().tap();
+    await expect(value(page, "Size")).toHaveValue("100.0");
+  });
+});

@@ -5,7 +5,7 @@ import "../article.css";
 export const metadata = pageMetadata("/faq/", "FAQ", "Which photos fit, what “not sure” means, how many photos and which files GhostFrame can open and save.");
 
 const questions = [
-  ["Which photos can be lined up?", "Photos of the same thing from about the same place: a street, a building site, a garden, a room, a face. The camera may be turned, closer or further away, and the light and the season may differ. Photos taken from another street corner do not fit, because near and far things have moved against each other."],
+  ["Which photos can be lined up?", "Photos of the same thing from about the same place: a street, a building site, a garden, a room. The camera may be turned, closer or further away, and the light and the season may differ. Photos taken from another street corner do not fit, because near and far things have moved against each other."],
   ["How does it find out how they fit?", "It compares the outlines in both photos at hundreds of turns and sizes, each with every possible shift, then refines the best position. Colours and brightness do not matter."],
   ["What does “not sure” mean?", "The best position was hardly better than the next one. That happens with two different places, or when almost everything in the picture has changed. The photo then stays where it was, and you can move it by hand."],
   ["Do the photos need the same size or shape?", "No. Portrait and landscape, old and new cameras can be mixed. The first photo decides what all others are measured against."],
@@ -22,7 +22,7 @@ const data = { "@context": "https://schema.org", "@type": "FAQPage", mainEntity:
 export default function Page() {
   return (
     <article className="article">
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(data) }} />
+      <script type="application/ld+json">{JSON.stringify(data)}</script>
       <Title>Questions and answers</Title>
       <dl className="answers">
         {questions.map(([question, answer]) => (

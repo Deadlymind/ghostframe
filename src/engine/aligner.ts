@@ -29,10 +29,7 @@ export class Aligner {
         if ("failed" in data) task.reject(new Error(data.failed));
         else task.resolve(data.done);
       };
-      this.worker.onerror = () => {
-        for (const task of this.waiting.values()) task.reject(new Error("The alignment stopped"));
-        this.close();
-      };
+      this.worker.onerror = () => this.close();
     }
     this.last += 1;
     const task = this.last;
@@ -66,7 +63,7 @@ export class Aligner {
     return this.known.has(key);
   }
   forget(key: string): void {
-    if (this.known.delete(key)) void this.ask({ what: "forget", key });
+    if (this.known.delete(key)) this.ask({ what: "forget", key }).catch(() => undefined);
   }
 
   /** "map" also returns everything that was tried; "quick" is for the live camera. */
@@ -77,10 +74,13 @@ export class Aligner {
     return (await this.ask({ what: "light", first, second, place })) as Light | null;
   }
 
+  /** Stops at once. Whoever is still waiting for an answer gets an error. */
   close(): void {
     this.worker?.terminate();
     this.worker = undefined;
+    const waiting = [...this.waiting.values()];
     this.waiting.clear();
     this.known.clear();
+    for (const task of waiting) task.reject(new Error("The alignment stopped"));
   }
 }
