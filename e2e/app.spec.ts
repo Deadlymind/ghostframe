@@ -90,7 +90,7 @@ test.describe("the first page", () => {
     await page.getByRole("button", { name: "Open this in the editor" }).click();
     await page.waitForURL("**/editor/");
     await expect(frames(page)).toHaveCount(2);
-    await expect(frames(page).nth(1)).toHaveAccessibleName(/January 14, 2024, in place/);
+    await expect(frames(page).nth(1)).toHaveAccessibleName(/Jan 14, 2024, in place/);
     await expect(match(page)).toHaveText("100");
   });
 });
@@ -140,6 +140,8 @@ test.describe("the editor", () => {
     const across = Number(await value(page, "Left or right").inputValue());
     expect(across).toBeGreaterThan(3);
     expect(Number(await value(page, "Up or down").inputValue())).toBeCloseTo(-across / 2, 0);
+    // Whoever does it by hand is not told that it still has to be done.
+    await expect(frames(page).nth(2)).toHaveAccessibleName(/moved by hand$/);
     // The knob on the ring turns it.
     await page.mouse.move(x + 60 + 46, y - 30);
     await page.mouse.down();
@@ -154,6 +156,7 @@ test.describe("the editor", () => {
     await expect(value(page, "Turn")).toHaveValue("-11.50");
     for (const step of [1, 2, 3, 4]) await test.step(`undo ${step}`, () => page.keyboard.press("ControlOrMeta+z"));
     await expect(value(page, "Turn")).toHaveValue("0.00");
+    await expect(frames(page).nth(2)).toHaveAccessibleName(/not lined up yet$/);
     await expect(value(page, "Left or right")).toHaveValue("0.00");
     await expect(page.getByRole("button", { name: "Undo" }).first()).toBeDisabled();
   });
@@ -178,15 +181,15 @@ test.describe("the editor", () => {
 
   test("changes the order on the film", async ({ page }) => {
     await open(page);
-    await expect(frames(page).nth(3)).toHaveAccessibleName(/January 14, 2024/);
+    await expect(frames(page).nth(3)).toHaveAccessibleName(/Jan 14, 2024/);
     // Below the frames the year stands only where a new one begins.
     await expect(frames(page)).toHaveText(["Jul 9, 2023", "Sep 24", "Oct 22", "Jan 14, 2024", "Apr 21", "Jun 16"]);
     await frames(page).nth(3).focus();
     await page.keyboard.press("Alt+ArrowLeft");
-    await expect(frames(page).nth(2)).toHaveAccessibleName(/January 14, 2024/);
+    await expect(frames(page).nth(2)).toHaveAccessibleName(/Jan 14, 2024/);
     await expect(frames(page).nth(2)).toBeFocused();
     await page.getByRole("button", { name: "Sort by date" }).click();
-    await expect(frames(page).nth(3)).toHaveAccessibleName(/January 14, 2024/);
+    await expect(frames(page).nth(3)).toHaveAccessibleName(/Jan 14, 2024/);
     // By hand: the last frame goes to the front.
     const [from, to] = [await frames(page).nth(5).boundingBox(), await frames(page).nth(0).boundingBox()];
     if (!from || !to) throw new Error("There is no film");
@@ -194,7 +197,7 @@ test.describe("the editor", () => {
     await page.mouse.down();
     await page.mouse.move(to.x + 20, to.y + 30, { steps: 10 });
     await page.mouse.up();
-    await expect(frames(page).nth(0)).toHaveAccessibleName(/June 16, 2024, first photo/);
+    await expect(frames(page).nth(0)).toHaveAccessibleName(/Jun 16, 2024, first photo/);
     await frames(page).nth(0).focus();
     await page.keyboard.press("Delete");
     await expect(frames(page)).toHaveCount(5);
@@ -206,8 +209,8 @@ test.describe("the editor", () => {
     await add(page, [photo("roll-3", "IMG_20231022_091500.webp"), photo("roll-1", "IMG_20230709_101500.webp"), photo("roll-4", "IMG_20240114_120000.webp")]);
     await expect(page.getByText("2 photos are in place.")).toBeVisible({ timeout: 45_000 });
     await expect(frames(page)).toHaveCount(3);
-    await expect(frames(page).nth(0)).toHaveAccessibleName(/July 9, 2023, first photo/);
-    await expect(frames(page).nth(1)).toHaveAccessibleName(/October 22, 2023, in place/);
+    await expect(frames(page).nth(0)).toHaveAccessibleName(/Jul 9, 2023, first photo/);
+    await expect(frames(page).nth(1)).toHaveAccessibleName(/Oct 22, in place/);
     await page.getByRole("textbox", { name: "Label" }).fill("Autumn");
     await expect(frames(page).nth(1)).toHaveAccessibleName(/Autumn, in place/);
     const turn = await value(page, "Turn").inputValue();
@@ -373,6 +376,17 @@ test.describe("what comes out", () => {
     expect(zip.name).toBe("Cabin.zip");
     expect(zipNames(zip.bytes)).toEqual(["1 2023-07-09.jpg", "2 2023-09-24.jpg", "3 2023-10-22.jpg", "4 2024-01-14.jpg", "5 2024-04-21.jpg", "6 2024-06-16.jpg"]);
   });
+});
+
+test("the guide shows what a step to the side does", async ({ page }) => {
+  await page.goto("/guide/");
+  const where = page.getByRole("slider", { name: "Where you stand" });
+  await expect(where).toHaveAttribute("aria-valuetext", "45 cm to the left");
+  await where.focus();
+  for (let step = 0; step < 9; step += 1) await page.keyboard.press("ArrowRight");
+  await expect(where).toHaveAttribute("aria-valuetext", "The same spot");
+  await expect(page.getByText("The post stands below the chimney again. Now everything in both photos fits.")).toBeVisible();
+  await shoot(page, "ghostframe-guide-spot");
 });
 
 test.describe("on a phone", () => {

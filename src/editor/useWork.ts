@@ -20,7 +20,7 @@ import { bring, isSample, newPhoto, ownIds, packProject, projectEnding, sampleId
 
 /** `done` runs from 0 to 1. `id` is the photo that is being looked at. */
 type Busy = { what: "reading" | "aligning"; done: number; id?: string };
-export type State = "first" | "placed" | "moved" | "unsure" | "waiting" | "looking";
+export type State = "first" | "placed" | "moved" | "manual" | "unsure" | "waiting" | "looking";
 /** Closer than this, a photo counts as lined up: about four pixels of a full HD picture. */
 const close = 0.002;
 const pause = (time: number) => new Promise((resolve) => setTimeout(resolve, time));
@@ -398,10 +398,11 @@ export function useWork(onPlaced: (count: number) => void) {
       if (!index || !one) return "first";
       if (busy?.what === "aligning" && busy.id === one.id) return "looking";
       const found = pending.get(one.id);
-      if (found ? !found.sure : !one.found && doubts.has(one.id)) return "unsure";
-      const place = found?.place ?? one.found;
-      if (!place) return "waiting";
-      return apart(place, one.place) < close ? "placed" : "moved";
+      const place = found ? found.sure && found.place : one.found;
+      if (place) return apart(place, one.place) < close ? "placed" : "moved";
+      // Nobody knows its best place, so what was done by hand counts.
+      if (apart(still, one.place) >= close) return "manual";
+      return found || doubts.has(one.id) ? "unsure" : "waiting";
     },
     [project, busy, pending, doubts],
   );

@@ -163,6 +163,7 @@
   max-width: 46ch;
   font-size: 17px;
   line-height: 1.4;
+  text-wrap: balance;
 }
 .console-actions {
   display: flex;

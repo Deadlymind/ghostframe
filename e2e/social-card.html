@@ -14,9 +14,9 @@
   }
   .card-photo {
     position: absolute;
-    left: -64px;
-    top: -52px;
-    width: 1400px;
+    left: 0;
+    top: -118px;
+    width: 1200px;
     max-width: none;
     height: auto;
     mix-blend-mode: screen;
@@ -26,15 +26,15 @@
   }
   .card-photo.second {
     filter: url(#card-red);
-    transform: translate(62px, -22px) rotate(-4.6deg) scale(1.07);
+    transform: translate(56px, -18px) rotate(-4.6deg) scale(1.07);
   }
   .card-text {
     position: absolute;
     left: 56px;
-    top: 48px;
+    top: 42px;
     width: 640px;
-    height: 330px;
-    font-size: 68px;
+    height: 252px;
+    font-size: 64px;
     font-weight: 800;
     line-height: 0.98;
     letter-spacing: -0.04em;
@@ -44,8 +44,8 @@
   }
   .card-text.again {
     color: #ff4b3e;
-    transform-origin: 700px 420px;
-    transform: translate(34px, -16px) rotate(-4.6deg) scale(1.07);
+    transform-origin: 280px 110px;
+    transform: translate(30px, -6px) rotate(-4.6deg) scale(1.07);
   }
   /* Letters with marks above and below them. */
   :is([lang="ar"], [lang="ur"], [lang="hi"], [lang="bn"], [lang="vi"]) .card-text {
@@ -53,24 +53,24 @@
     letter-spacing: 0;
   }
   :is([lang="ja"], [lang="ko"], [lang="zh"]) .card-text {
-    font-size: 62px;
+    font-size: 60px;
     line-height: 1.2;
     letter-spacing: 0;
   }
   .card-ring {
     position: absolute;
-    left: 486px;
-    top: 352px;
-    width: 148px;
-    height: 148px;
+    left: 459px;
+    top: 292px;
+    width: 132px;
+    height: 132px;
     overflow: visible;
     fill: none;
     stroke: #f6edea;
     stroke-width: 2;
   }
   .card-ring.second {
-    left: 592px;
-    top: 308px;
+    left: 516px;
+    top: 285px;
     stroke: #ff4b3e;
     stroke-width: 3;
     transform: rotate(-4.6deg);
@@ -84,6 +84,7 @@
     gap: 18px;
     padding-inline: 56px;
     direction: ltr;
+    font-family: var(--geologica), sans-serif;
     font-size: 40px;
     font-weight: 750;
     letter-spacing: -0.03em;

@@ -1,6 +1,7 @@
 import { Title } from "@/ui/Title";
 import { pageMetadata } from "../product";
 import { Looks } from "./Looks";
+import { Spot } from "./Spot";
 import "../article.css";
 import "./guide.css";
 
@@ -19,14 +20,15 @@ export default function Page() {
     <article className="article guide">
       <Title>How it works</Title>
       <p className="lead">Two photos of one place never quite match. The camera was turned a little, stood closer, was held lower. GhostFrame moves, turns and scales the second photo until both show the same view.</p>
-      <div className="answers">
+      <section className="guide-first" aria-labelledby="second-title">
         <div>
-          <h2>Take the second photo</h2>
-          <div className="answer">
-            <p>Stand where you stood the first time. Look for something near and something far away that touch each other in the first photo, such as a chimney above a fence post, and move until they touch again.</p>
-            <p>The camera in the editor lays the first photo over the live picture and says which way to turn, tilt or walk.</p>
-          </div>
+          <h2 id="second-title">Take the second photo</h2>
+          <p>Stand where you stood the first time. Look for something near and something far away that touch each other in the first photo, such as a chimney above a fence post, and move until they touch again.</p>
+          <p>The camera in the editor lays the first photo over the live picture and says which way to turn, tilt or walk.</p>
         </div>
+        <Spot />
+      </section>
+      <div className="answers">
         <div>
           <h2>Let it align itself</h2>
           <div className="answer">

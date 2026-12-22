@@ -1,6 +1,6 @@
 "use client";
 // The roll: every photo as it will be cut, in order, on one strip of film.
-import { ArrowLeftRight, CalendarArrowUp, Camera, Check, CircleQuestionMark, Images, LoaderCircle, type LucideIcon, Pin, TriangleAlert } from "lucide-react";
+import { ArrowLeftRight, CalendarArrowUp, Camera, Check, CircleQuestionMark, Hand, Images, LoaderCircle, type LucideIcon, Pin, TriangleAlert } from "lucide-react";
 import { type CSSProperties, type KeyboardEvent, memo, type PointerEvent, useEffect, useMemo, useRef, useState } from "react";
 import { print } from "@/engine/draw";
 import { type Cut, clamp, type Size } from "@/engine/geometry";
@@ -13,8 +13,8 @@ import { sharpen } from "@/ui/size";
 import { useLocale } from "@/use-locale";
 import type { State } from "./useWork";
 
-const icons: Record<State, LucideIcon> = { first: Pin, placed: Check, moved: ArrowLeftRight, unsure: TriangleAlert, waiting: CircleQuestionMark, looking: LoaderCircle };
-const stateNames = (): Record<State, string> => ({ first: t("first photo"), placed: t("in place"), moved: t("moved"), unsure: t("not sure"), waiting: t("not lined up yet"), looking: t("being lined up") });
+const icons: Record<State, LucideIcon> = { first: Pin, placed: Check, moved: ArrowLeftRight, manual: Hand, unsure: TriangleAlert, waiting: CircleQuestionMark, looking: LoaderCircle };
+const stateNames = (): Record<State, string> => ({ first: t("first photo"), placed: t("in place"), moved: t("moved"), manual: t("moved by hand"), unsure: t("not sure"), waiting: t("not lined up yet"), looking: t("being lined up") });
 
 const Picture = memo(function Picture({ photo, cut, shelf, light, size }: { photo: Photo; cut: Cut; shelf: Shelf; light: number; size: Size }) {
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -125,7 +125,7 @@ export const Strip = memo(function Strip({ project, shelf, selected, states, don
         <div ref={list} className="strip-frames" role="listbox" aria-label={t("Photos")} aria-orientation="horizontal" onKeyDown={keys} data-dragging={drag ? "" : undefined}>
           {photos.map((photo, index) => {
             const Icon = icons[state[index]] ?? Check;
-            const name = nameOf(project, index);
+            const note = noteOf(project, index);
             return (
               <div
                 key={photo.id}
@@ -133,7 +133,7 @@ export const Strip = memo(function Strip({ project, shelf, selected, states, don
                 className="strip-frame"
                 tabIndex={index === selected ? 0 : -1}
                 aria-selected={index === selected}
-                aria-label={t("{number}: {name}, {state}", { number: index + 1, name, state: stateNames()[state[index]] ?? "" })}
+                aria-label={t("{number}: {name}, {state}", { number: index + 1, name: note, state: stateNames()[state[index]] ?? "" })}
                 data-state={state[index]}
                 data-held={drag?.index === index || undefined}
                 style={shift(index) ? { transform: `translateX(${shift(index)}px)` } : undefined}
@@ -157,9 +157,9 @@ export const Strip = memo(function Strip({ project, shelf, selected, states, don
                 onPointerCancel={release}
               >
                 <Picture photo={photo} cut={cut} shelf={shelf} light={index ? project.light : 0} size={size} />
-                <span className="strip-words" data-user-content="" title={name}>
+                <span className="strip-words" data-user-content="" title={nameOf(project, index)}>
                   <Icon size={14} strokeWidth={2.4} aria-hidden="true" />
-                  <span>{noteOf(project, index)}</span>
+                  <span>{note}</span>
                 </span>
                 {index === selected && (
                   <svg className="grease" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">

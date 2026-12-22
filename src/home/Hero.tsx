@@ -47,7 +47,7 @@ function lookAt({ width, height }: { width: number; height: number }, words: num
   const narrow = width < height * 1.1;
   const k = Math.max(width / across, (height * (narrow ? 0.8 : 1)) / down);
   const high = down * k;
-  const above = narrow ? high - height : Math.max(0, Math.min((high - height) * 0.88, high * roof - words));
+  const above = narrow ? high - height : Math.max(0, Math.min((high - height) * 0.88, high * roof - words - 14));
   const y = high / 2 - above;
   return { width, height, k, x: (across * k) / 2 - (across * k - width) * (narrow ? 0.6 : 0.5), y, sky: Math.max(0, -above) };
 }

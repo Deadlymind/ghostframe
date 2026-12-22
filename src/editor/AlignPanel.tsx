@@ -22,6 +22,7 @@ export function Console({ work, onAdd, onResult }: { work: Work; onAdd: () => vo
     first: others ? t("The first photo stays where it is. The others are lined up with it.") : t("This is the first photo. Add a second one of the same place."),
     placed: t("In place. This is its best match."),
     moved: t("The best match is somewhere else."),
+    manual: t("Moved by hand."),
     waiting: t("Not lined up yet."),
     looking: t("Looking for its place."),
     unsure: t("Not sure. No position fits clearly better than all others. Move this photo by hand."),
@@ -59,7 +60,7 @@ export function Console({ work, onAdd, onResult }: { work: Work; onAdd: () => vo
           <Magnet size={19} strokeWidth={2} aria-hidden="true" />
           Snap to the best match
         </button>
-      ) : (
+      ) : state === "unsure" ? null : (
         <button type="button" className="btn wide" onClick={onResult}>
           <Clapperboard size={19} strokeWidth={2} aria-hidden="true" />
           See the result
@@ -107,7 +108,7 @@ export function AlignPanel({ work }: { work: Work }) {
             {stateOf(selected) !== "waiting" && (
               <button type="button" className="btn small" disabled={!!busy} onClick={() => align.one(photo.id)}>
                 <ScanSearch size={16} strokeWidth={2} aria-hidden="true" />
-                Align again
+                {photo.found || stateOf(selected) === "unsure" ? "Align again" : "Let it align itself"}
               </button>
             )}
           </div>

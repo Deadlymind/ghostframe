@@ -260,17 +260,19 @@
 .strip-frame > canvas {
   max-width: none;
 }
+/* As wide as the frame and the gap after it. */
 .strip-words {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   height: 18px;
-  margin-block-start: 6px;
+  margin: 6px -8px 0 0;
   font-size: 13px;
   line-height: 18px;
 }
 .strip-words svg {
   flex: none;
+  width: 13px;
 }
 .strip-words span {
   overflow: hidden;
@@ -390,6 +392,9 @@
 body:has(.editor .strip) .k-toasts {
   bottom: 164px;
   inset-inline: 86px 356px;
+}
+body:has(.editor .stage-opacity) .k-toasts {
+  bottom: 222px;
 }
 
 /* ---------------------------------------------------------------- the panel */
@@ -640,7 +645,7 @@ body:has(.editor .strip) .k-toasts {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 9px 10px;
+  gap: 9px 8px;
   flex: none;
   padding: 14px var(--edge-room);
   border-block-start: 1px solid var(--line);
@@ -648,7 +653,7 @@ body:has(.editor .strip) .k-toasts {
 }
 .foot .btn.big {
   min-height: 52px;
-  padding-inline: 12px;
+  padding-inline: 11px;
 }
 .foot .foot-main {
   font-size: 17px;
@@ -657,6 +662,7 @@ body:has(.editor .strip) .k-toasts {
   flex: 1;
 }
 .foot .foot-send {
+  gap: 6px;
   font-size: 16px;
 }
 .foot-facts {
@@ -973,9 +979,9 @@ body:has(.editor .strip) .k-toasts {
     height: auto;
     min-height: 0;
   }
+  /* The lower end belongs to the button that saves. */
   body:has(.editor .strip) .k-toasts {
-    bottom: calc(112px + env(safe-area-inset-bottom));
-    inset-inline: 0;
+    inset: max(8px, env(safe-area-inset-top)) 0 auto;
   }
   .tools {
     flex-direction: row;
