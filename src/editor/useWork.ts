@@ -15,7 +15,7 @@ import { fileName, save, toast, useDraft, useHistory } from "@/kit";
 import { pixelsOf } from "@/home/sample";
 import { calm } from "@/ui/size";
 import { takeHanded } from "./handover";
-import { keepPhotos, projectKey, tidy } from "./keep";
+import { asideProject, keepPhotos, projectKey, tidy } from "./keep";
 import { bring, isSample, newPhoto, ownIds, packProject, projectEnding, sampleId, sampleRoll, samples, storedBlob, unpackProject } from "./photos";
 
 /** `done` runs from 0 to 1. `id` is the photo that is being looked at. */
@@ -24,6 +24,7 @@ export type State = "first" | "placed" | "moved" | "manual" | "unsure" | "waitin
 /** Closer than this, a photo counts as lined up: about four pixels of a full HD picture. */
 const close = 0.002;
 const pause = (time: number) => new Promise((resolve) => setTimeout(resolve, time));
+const sayLost = (count: number) => toast.error(plural(count, "{count} photo of your last project is missing.", "{count} photos of your last project are missing."), { description: t("The browser may have cleared its storage.") });
 
 /** `onPlaced` is called when a search has put photos in their place. */
 export function useWork(onPlaced: (count: number) => void) {
@@ -38,6 +39,7 @@ export function useWork(onPlaced: (count: number) => void) {
   const meters = useRef(new Map<string, Meter>());
   const stored = useRef<unknown>(null);
   const begun = useRef(false);
+  const goOn = useRef<(value: unknown) => void>(() => undefined);
   /** Files are read in the order in which they come, the first ones after the last project. */
   const [opening] = useState(() => {
     let start: () => void = () => undefined;
@@ -58,6 +60,9 @@ export function useWork(onPlaced: (count: number) => void) {
   /** Photos the search was not sure about. */
   const [doubts, setDoubts] = useState<ReadonlySet<string>>(new Set());
   const [full, setFull] = useState(false);
+  /** Photos that are written, and whether others are on their way. */
+  const written = useRef(new Set<string>());
+  const [writing, setWriting] = useState(false);
   const { set, reset } = doc;
 
   useEffect(() => {
@@ -83,8 +88,10 @@ export function useWork(onPlaced: (count: number) => void) {
   const draft = useDraft<Project>(
     projectKey,
     ready && touched ? doc.value : null,
+    // The one to open with, and later perhaps the one of another tab.
     (value) => {
-      stored.current = value;
+      if (begun.current) goOn.current(value);
+      else stored.current = value;
     },
     1,
   );
@@ -293,13 +300,14 @@ export function useWork(onPlaced: (count: number) => void) {
       if (own) {
         reset(own);
         now.current = own;
-        setTouched(true);
+        // Nothing has changed yet, unless a photo is gone.
+        setTouched(Boolean(old?.lost));
         setChosen(own.photos[1]?.id ?? own.photos[0].id);
       }
       const madeRoom = () => {
         if (own && !isSample(own)) toast(t("Your earlier project made room."), { description: t("Undo brings it back."), action: { label: t("Undo"), onClick: doc.undo } });
       };
-      if (old?.lost) toast.error(plural(old.lost, "{count} photo of your last project is missing.", "{count} photos of your last project are missing."), { description: t("The browser may have cleared its storage.") });
+      if (old?.lost) sayLost(old.lost);
       if (handed && "samples" in handed) {
         const list = handed.samples.map(({ file, day, place }, index) => ({ file, day, more: index ? { place, found: still } : {} }));
         const fresh = await samples(shelf, list);
@@ -319,7 +327,9 @@ export function useWork(onPlaced: (count: number) => void) {
         setChosen(sampleId("roll-3"));
       }
       setReady(true);
-      void tidy(own ? ownIds(own) : []).catch(() => undefined);
+      asideProject()
+        .then((value) => tidy([own, check(value)].flatMap((project) => (project ? ownIds(project) : []))))
+        .catch(() => undefined);
       if (handed && "files" in handed) {
         await add(handed.files, true);
         madeRoom();
@@ -333,17 +343,46 @@ export function useWork(onPlaced: (count: number) => void) {
       .finally(opening.start);
   }, [draft.ready, shelf, add, change, reset, doc.undo, opening]);
 
+  // Two tabs may have changed the project. The kit keeps both versions and offers the other one.
+  useEffect(() => {
+    goOn.current = (value) => {
+      const next = async () => {
+        const theirs = check(value);
+        if (!theirs) return;
+        setBusy({ what: "reading", done: 0 });
+        const { project, lost } = await bring(theirs, shelf, storedBlob);
+        cancel();
+        change(() => project);
+        setChosen(project.photos[1]?.id ?? project.photos[0]?.id ?? "");
+        if (lost) sayLost(lost);
+      };
+      queue.current = queue.current.then(next, next);
+    };
+  }, [cancel, change, shelf]);
+
   // Photos are written once, the project itself after every change.
   useEffect(() => {
     if (!ready || !touched) return;
     const ids = ownIds(doc.value);
+    let active = true;
+    if (ids.some((id) => !written.current.has(id))) setWriting(true);
     const timer = setTimeout(() => {
-      keepPhotos(ids, (id) => shelf.blob(id)).then(
-        () => setFull(false),
-        () => setFull(true),
-      );
+      keepPhotos(ids, (id) => shelf.blob(id))
+        .then(
+          () => {
+            for (const id of ids) written.current.add(id);
+            setFull(false);
+          },
+          () => setFull(true),
+        )
+        .then(() => {
+          if (active) setWriting(false);
+        });
     }, 250);
-    return () => clearTimeout(timer);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
   }, [doc.value, ready, touched, shelf]);
 
   // ------------------------------------------------------------- what is shown
@@ -498,6 +537,7 @@ export function useWork(onPlaced: (count: number) => void) {
     /** The device does not keep the work. */
     unkept: draft.refused || full,
     savedAt: draft.savedAt,
+    saving: draft.pending || writing,
   };
 }
 export type Work = ReturnType<typeof useWork>;

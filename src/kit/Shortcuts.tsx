@@ -12,7 +12,8 @@ function Contents() {
     { id: "k-palette", title: k("Search or run a command"), group: k("Everywhere"), keys: "mod+k", run: () => undefined },
     { id: "k-shortcuts", title: k("Show this list"), group: k("Everywhere"), keys: "?", run: () => undefined },
   ];
-  const list = useCommandList().filter((command) => keysOf(command).length);
+  // Commands without a title are the kit's own two, listed under "Everywhere".
+  const list = useCommandList().filter((command) => command.title && keysOf(command).length);
   const sections = new Map<string, Command[]>();
   for (const command of list) {
     const group = command.group ? t(command.group) : k("In this app");
@@ -27,7 +28,8 @@ function Contents() {
           <X size={20} aria-hidden="true" />
         </button>
       </header>
-      <div className="k-shortcut-groups">
+      {/* biome-ignore lint/a11y/noNoninteractiveTabindex: a list that scrolls must be reachable with the keyboard */}
+      <div className="k-shortcut-groups" tabIndex={0}>
         {[...sections].map(([group, commands]) => (
           <section key={group}>
             <h3>{group}</h3>

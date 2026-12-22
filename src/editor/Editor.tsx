@@ -187,7 +187,7 @@ function Panel({ work, tab, setTab, saving, levelling, onLevel, onAdd }: PanelPr
           <OutputPanel work={work} levelling={levelling} onLevel={onLevel} />
         )}
       </div>
-      <Foot work={work} saving={saving} main={tab === "output" || work.settled.photos.every((_, index) => work.stateOf(index) !== "waiting")} />
+      <Foot work={work} saving={saving} main={tab === "output" || (work.settled.photos.length > 1 && work.settled.photos.every((_, index) => work.stateOf(index) !== "waiting"))} />
     </aside>
   );
 }

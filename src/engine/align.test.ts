@@ -2,7 +2,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { elsewhere, months, roll } from "../../scripts/samples/roll";
 import { type Hold, photograph, type Shot } from "../../scripts/samples/scene";
-import { align, everything, search, study } from "./align";
+import { align, everything, nearby, search, study } from "./align";
 import { luma } from "./features";
 import { apart, inverse, type Place, still } from "./geometry";
 import { tried as shown } from "../home/tried";
@@ -39,11 +39,23 @@ describe("lining up photos of the same place", () => {
     expect(apart(match.place, truth(shot.hold))).toBeLessThan(0.0011);
   });
 
+  // On small copies another position looks almost as good. The fine outlines know better.
+  it("January on July, and much closer", () => {
+    const larger = { width: 480, height: 320 };
+    const hold = { zoom: 1.65 };
+    const match = align(seen({ grain: 0.25 }, larger), seen({ month: 0, grain: 0.25, hold }, larger));
+    expect(match.agreement - match.rival).toBeLessThan(0.15);
+    expect(match.sure).toBe(true);
+    expect(apart(match.place, truth(hold, larger))).toBeLessThan(0.002);
+  });
+
   it("does the whole sample roll", () => {
     for (const { shot, file } of roll.slice(1)) {
       const match = align(july, seen(shot));
       expect(match.sure, file).toBe(true);
       expect(apart(match.place, truth(shot.hold ?? {})), file).toBeLessThan(0.002);
+      // It has to know what it is better than.
+      expect(match.rival, file).toBeGreaterThan(0.05);
     }
   });
 
@@ -71,6 +83,13 @@ describe("lining up photos of the same place", () => {
 describe("saying when it is not sure", () => {
   it.each([3, 4, 6])("a different place (%i)", (place) => {
     expect(align(july, seen({ month: 8.4, place })).sure).toBe(false);
+  });
+  // Somebody opens the camera and points it anywhere. In the last of these, one summit draws all the good starts to itself.
+  it.each([3, 5, 8])("a quick look at a different place (%i)", (place) => {
+    const larger = { width: 480, height: 320 };
+    const { match } = search(seen({ grain: 0.25 }, larger), seen({ month: 8.4, place, grain: 0.25 }, larger), nearby);
+    expect(match.sure).toBe(false);
+    expect(match.rival).toBeGreaterThan(0.05);
   });
   it("an empty photo", () => {
     const grey = { ...size, data: new Float32Array(size.width * size.height).fill(0.5) };

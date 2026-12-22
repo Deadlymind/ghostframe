@@ -56,7 +56,7 @@ export function Console({ work, onAdd, onResult }: { work: Work; onAdd: () => vo
           Add photos
         </button>
       ) : state === "moved" && photo ? (
-        <button type="button" className="btn primary wide" onClick={() => photo.found && work.drop(photo.id, photo.found)}>
+        <button type="button" className="btn wide" onClick={() => photo.found && work.drop(photo.id, photo.found)}>
           <Magnet size={19} strokeWidth={2} aria-hidden="true" />
           Snap to the best match
         </button>

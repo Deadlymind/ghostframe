@@ -28,6 +28,28 @@ async function add(page: Page, files: { name: string; mimeType: string; buffer: 
   const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.getByRole("button", { name: "Add photos" }).first().click()]);
   await chooser.setFiles(files);
 }
+/** Lets a page believe that so many days have passed. */
+const daysLater = (page: Page, days: number): Promise<unknown> =>
+  page.addInitScript((time) => {
+    const now = Date.now;
+    Date.now = () => now() + time;
+  }, days * 86_400_000);
+/** How many photos this browser keeps. */
+const keptPhotos = (page: Page): Promise<number> =>
+  page.evaluate(
+    () =>
+      new Promise<number>((resolve, reject) => {
+        const opening = indexedDB.open("loadout", 1);
+        opening.onerror = () => reject(opening.error);
+        opening.onsuccess = () => {
+          const keys = opening.result.transaction("drafts").objectStore("drafts").getAllKeys();
+          keys.onsuccess = () => {
+            opening.result.close();
+            resolve(keys.result.filter((key) => String(key).startsWith("ghostframe.photo.")).length);
+          };
+        };
+      }),
+  );
 /** What a browser makes of a video. */
 const played = (page: Page, { name, bytes }: { name: string; bytes: Buffer }): Promise<{ size: number[]; duration: number }> =>
   page.evaluate(
@@ -108,6 +130,27 @@ test.describe("the first page", () => {
     await expect(frames(page).nth(1)).toHaveAccessibleName(/Jan 14, 2024, in place/);
     await expect(match(page)).toHaveText("100");
   });
+});
+
+test("two harder photos align themselves, and a different place is left alone", async ({ page }) => {
+  const problems = watch(page);
+  await page.goto("/");
+  await settle(page);
+  const section = page.getByRole("region", { name: "Or let it align itself" });
+  const verdict = section.getByRole("status");
+  const align = section.getByRole("button", { name: "Align these two" });
+  await align.click();
+  // Held at an angle of 6.5 degrees, and 1.2 times closer.
+  await expect(verdict).toHaveText(/^Found in .+: turned by 6\.5° and scaled to 83 %\. This fits [2-5](\.\d)? times better than any other position\.$/, { timeout: 45_000 });
+  await section.evaluate((element) => element.scrollIntoView());
+  await settle(page, 700);
+  await shoot(page, "ghostframe-home-itself");
+  await section.getByRole("radio", { name: "A different place" }).check({ force: true });
+  await align.click();
+  await expect(verdict).toHaveText(/^Not sure, so nothing was moved\./, { timeout: 45_000 });
+  await settle(page, 300);
+  await shoot(page, "ghostframe-home-not-sure");
+  expect(problems).toEqual([]);
 });
 
 test.describe("the editor", () => {
@@ -324,17 +367,66 @@ test.describe("the editor", () => {
     const clear = page.getByRole("button", { name: "Clear saved work" });
     await clear.click();
     await expect(page.getByRole("button", { name: "Keep it" })).toBeFocused();
+    await expect(page.getByRole("button", { name: "Clear it for good" })).toBeInViewport({ ratio: 1 });
     await shoot(page, "ghostframe-privacy-clear");
     await page.keyboard.press("Enter");
+    await expect(clear).toBeFocused();
     await expect(kept).toBeVisible();
     // A double click opens the question and does not answer it.
     await clear.dblclick();
     await page.getByRole("button", { name: "Clear it for good" }).click();
-    await expect(page.getByText("Your saved work is gone from this device.")).toBeVisible();
+    await expect(page.getByText("Your saved work is gone from this device.")).toBeFocused();
     await page.getByRole("link", { name: "Editor", exact: true }).first().click();
     await expect(frames(page)).toHaveCount(6);
     await page.reload();
     await expect(frames(page)).toHaveCount(6);
+  });
+
+  test("keeps the work of two tabs, with the photos of both", async ({ page, context }) => {
+    test.setTimeout(120_000);
+    await open(page);
+    await add(page, [photo("roll-1", "IMG_20230709_101500.webp"), photo("roll-3", "IMG_20231022_091500.webp")]);
+    await expect(page.getByText("1 photo is in place.")).toBeVisible({ timeout: 45_000 });
+    await settle(page, 1200);
+    const second = await context.newPage();
+    await second.goto("/editor/");
+    await expect(frames(second)).toHaveCount(2);
+    await settle(second, 1200);
+    await add(second, [photo("roll-4", "IMG_20240114_120000.webp")]);
+    await expect(second.getByText("1 photo is in place.")).toBeVisible({ timeout: 45_000 });
+    await settle(second, 1200);
+    // The first tab goes on without knowing about the third photo.
+    await page.getByRole("textbox", { name: "Label" }).fill("Autumn");
+    await settle(page, 1200);
+    await page.close();
+    await second.close();
+
+    const later = await context.newPage();
+    const problems = watch(later);
+    await daysLater(later, 1);
+    await later.goto("/editor/");
+    await expect(frames(later)).toHaveCount(2);
+    await expect(frames(later).nth(1)).toHaveAccessibleName(/Autumn/);
+    const message = later.locator(".k-toasts");
+    await message.getByRole("button", { name: "Show the other one" }).click();
+    await expect(frames(later)).toHaveCount(3);
+    await expect(frames(later).nth(2)).toHaveAccessibleName(/Jan 14, 2024, in place/);
+    await shoot(later, "ghostframe-other-tab");
+    await message.getByRole("button", { name: "Switch back" }).click();
+    await expect(frames(later)).toHaveCount(2);
+    await expect(frames(later).nth(1)).toHaveAccessibleName(/Autumn/);
+    await settle(later, 1200);
+    expect(await keptPhotos(later)).toBe(3);
+    await later.close();
+
+    // After two weeks the other version is given up, and with it the photo that only it needed.
+    const last = await context.newPage();
+    await daysLater(last, 16);
+    await last.goto("/editor/");
+    await expect(frames(last)).toHaveCount(2);
+    await expect(frames(last).nth(1)).toHaveAccessibleName(/Autumn/);
+    await expect.poll(() => keptPhotos(last)).toBe(2);
+    expect(problems).toEqual([]);
   });
 
   test("says what to do when there is no camera", async ({ page }) => {
@@ -462,6 +554,27 @@ test.describe("what comes out", () => {
     const zip = await saved(page, () => page.getByRole("button", { name: "Save photos" }).click());
     expect(zip.name).toBe("Cabin.zip");
     expect(zipNames(zip.bytes)).toEqual(["1 2023-07-09.jpg", "2 2023-09-24.jpg", "3 2023-10-22.jpg", "4 2024-01-14.jpg", "5 2024-04-21.jpg", "6 2024-06-16.jpg"]);
+  });
+});
+
+test.describe("on a later visit, without a connection", () => {
+  test.use({ serviceWorkers: "allow" });
+  test("lines up and saves as always", async ({ page, context }) => {
+    await open(page);
+    await page.waitForFunction(() => document.documentElement.dataset.offline === "ready", undefined, { timeout: 50_000 });
+    await context.setOffline(true);
+    await page.reload();
+    await expect(frames(page)).toHaveCount(6);
+    const problems = watch(page);
+    await lineUp(page);
+    const video = await saved(page, () => page.getByRole("button", { name: "Save video" }).click());
+    expect((await played(page, video)).duration).toBeCloseTo(6, 1);
+    // The first page has a worker of its own.
+    await page.goto("/");
+    await settle(page);
+    await page.getByRole("button", { name: "Align these two" }).click();
+    await expect(page.getByText(/^Found in /)).toBeVisible({ timeout: 45_000 });
+    expect(problems).toEqual([]);
   });
 });
 

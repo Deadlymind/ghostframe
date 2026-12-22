@@ -14,12 +14,14 @@ export function ProjectMenu({ work, onAdd }: { work: Work; onAdd: () => void }) 
   const button = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
   const file = useRef<HTMLInputElement>(null);
-  const { saveProject, startAgain, take, savedAt, unkept } = work;
+  const { saveProject, startAgain, take, savedAt, saving, unkept } = work;
   const kept = unkept
     ? t("This browser does not keep your work. Save the project before you close the page.")
-    : savedAt
-      ? t("Kept on this device since {time}.", { time: new Date(savedAt).toLocaleTimeString(language, { hour: "2-digit", minute: "2-digit" }) })
-      : t("Changes are kept on this device.");
+    : saving
+      ? t("Saving on this device")
+      : savedAt
+        ? t("Kept on this device since {time}.", { time: new Date(savedAt).toLocaleTimeString(language, { hour: "2-digit", minute: "2-digit" }) })
+        : t("Changes are kept on this device.");
   const place = () => {
     const box = button.current?.getBoundingClientRect();
     const sheet = menu.current;

@@ -317,60 +317,108 @@ function climb(value: (place: Place) => number, start: Candidate, unit: number, 
   return { place, value: top };
 }
 
-/** Improves a placement on one level after another. */
-function refine(a: Study, b: Study, start: Place, first = 1, last = a.levels.length - 1): Candidate {
+/** Improves a placement on one level after another. A rough result says how good a place is, but not exactly where it is. */
+function refine(a: Study, b: Study, start: Place, first: number, rough = false): Candidate {
+  const last = a.levels.length - 1;
   let found: Candidate = { place: start, value: 0 };
   for (let level = first; level <= last; level += 1) {
     const one = a.levels[level];
     const two = b.levels[level];
     const pixel = 1 / Math.hypot(one.width, one.height);
     const step = level === 3 ? 2 : 1;
-    found = climb((place) => agreement(one, a.size, two, b.size, place, step), found, pixel * (level === first ? 1.5 : 0.8), pixel * (level === last ? 0.05 : 0.2));
+    found = climb((place) => agreement(one, a.size, two, b.size, place, step), found, pixel * (level === first ? 1.5 : 0.8), pixel * (rough ? 0.5 : level === last ? 0.05 : 0.2));
   }
   return found;
 }
 
 /** The level on which scores are compared: large enough to be exact, small enough to forgive a season. */
 const judge = 1;
+/** Further apart than this, two placements are two different answers. */
+const different = 0.07;
 
-/** One search within a reach. */
-export function search(a: Study, b: Study, reach: Reach, report?: Report): { match: Match; tried: Tried } {
-  const { list, tried } = sweep(a, b, reach, (done, line) => report?.(done * 0.75, line));
+/** The summits that the most promising placements lead to, the highest one first. */
+function ascend(a: Study, b: Study, list: Candidate[], report: Report): Candidate[] {
   const value = (place: Place) => agreement(a.levels[judge], a.size, b.levels[judge], b.size, place);
-  // Neighbours lead to the same summit, so only different ones are looked at closely.
-  const starts: Candidate[] = [];
-  for (const one of list) {
-    if (starts.length >= 48) break;
-    if (starts.every((other) => apart(one.place, other.place) > 0.03)) starts.push({ place: one.place, value: value(one.place) });
-  }
-  starts.sort((one, two) => two.value - one.value);
   const pixel = 1 / Math.hypot(a.levels[judge].width, a.levels[judge].height);
   const summits: Candidate[] = [];
-  starts.slice(0, 12).forEach((start, index, { length }) => {
+  const climbFrom = (start: Candidate) => {
     const found = climb(value, start, pixel * 1.5, pixel * 0.4);
     const same = summits.findIndex((other) => apart(found.place, other.place) < 0.02);
     if (same < 0) summits.push(found);
     else if (summits[same].value < found.value) summits[same] = found;
-    report?.(0.75 + (0.15 * (index + 1)) / length);
-  });
-  summits.sort((one, two) => two.value - one.value);
-  const best = summits[0];
-  if (!best) return { match: { place: still, agreement: 0, rival: 0, sure: false }, tried };
-  const rival = summits.find((other) => apart(other.place, best.place) > 0.07)?.value ?? 0;
-  const { place } = refine(a, b, best.place, judge);
-  const alike = value(place);
-  report?.(1);
-  // An empty picture fits everywhere and nowhere.
-  if (alike <= 0) return { match: { place: still, agreement: 0, rival: 0, sure: false }, tried };
-  return { match: { place, agreement: alike, rival, sure: certain(alike, rival) }, tried };
+    summits.sort((one, two) => two.value - one.value);
+  };
+  // Neighbours lead to the same summit, so only different ones are looked at closely.
+  const choose = (count: number, gap: number, fits: (place: Place) => boolean = () => true): Candidate[] => {
+    const chosen: Candidate[] = [];
+    for (const { place } of list) {
+      if (chosen.length >= count) break;
+      if (fits(place) && chosen.every((other) => apart(place, other.place) > gap)) chosen.push({ place, value: value(place) });
+    }
+    return chosen.sort((one, two) => two.value - one.value);
+  };
+  choose(48, 0.03)
+    .slice(0, 12)
+    .forEach((start, index, { length }) => {
+      climbFrom(start);
+      report((0.7 * (index + 1)) / length);
+    });
+  if (!summits.length) return summits;
+  // A steep summit draws all of these to itself, and then nothing is known about the rest.
+  // So the best placements far away from it get their turn.
+  const top = summits[0].place;
+  choose(24, 0.05, (place) => apart(place, top) > 0.1)
+    .slice(0, 6)
+    .forEach((start, index, { length }) => {
+      climbFrom(start);
+      report(0.7 + (0.3 * (index + 1)) / length);
+    });
+  return summits;
 }
 
-/** A clear winner, and good enough in itself. */
-export const certain = (alike: number, rival: number): boolean => alike > 0.12 && alike > rival * 1.25 + 0.02;
+/**
+ * Places the photo on the highest summit, and says whether that is clearly the right one.
+ * `closely` costs time in doubtful cases.
+ *
+ * The limits come from 87 pairs of pictures that show the same (the sample scene in other
+ * months, turned, enlarged, bent as by another lens, and desktop wallpapers) and 155 that do
+ * not. 86 of the first were found and called sure, and none of the others.
+ */
+function decide(a: Study, b: Study, summits: Candidate[], closely: boolean): Match {
+  const nothing = { place: still, agreement: 0, rival: 0, sure: false };
+  if (!summits.length) return nothing;
+  const { place, value: close } = refine(a, b, summits[0].place, judge);
+  const alike = agreement(a.levels[judge], a.size, b.levels[judge], b.size, place);
+  // An empty picture fits everywhere and nowhere.
+  if (alike <= 0) return nothing;
+  const others = summits.filter((other) => apart(other.place, place) > different);
+  const rival = others[0]?.value ?? 0;
+  const answer = (sure: boolean): Match => ({ place, agreement: alike, rival, sure });
+  // The live camera has no finer outlines that could be asked.
+  if (a.levels.length <= judge + 1) return answer(alike > rival + 0.15);
+  if (alike > rival + 0.2 || !closely) return answer(alike > rival + 0.2);
+  // In doubt the finest outlines decide. On them the right placement gains, and all others lose.
+  const rivals = others.slice(0, 3).map((other) => refine(a, b, other.place, judge + 1, true));
+  const strongest = rivals.reduce((most, other) => (apart(other.place, place) > different ? Math.max(most, other.value) : most), 0);
+  return answer(close > strongest + 0.18);
+}
+
+/** One search within a reach. */
+export function search(a: Study, b: Study, reach: Reach, report?: Report, closely = true): { match: Match; tried: Tried } {
+  const { list, tried } = sweep(a, b, reach, (done, line) => report?.(done * 0.75, line));
+  const match = decide(
+    a,
+    b,
+    ascend(a, b, list, (done) => report?.(0.75 + done * 0.15)),
+    closely,
+  );
+  report?.(1);
+  return { match, tried };
+}
 
 /** Finds the placement of the second photo on the first. Most differ little, so that is tried first. */
 export function align(a: Study, b: Study, report?: Report): Match {
-  const { match } = search(a, b, nearby, (done) => report?.(done * 0.25));
+  const { match } = search(a, b, nearby, (done) => report?.(done * 0.25), false);
   if (match.sure) return match;
   return search(a, b, everything, (done) => report?.(0.25 + done * 0.75)).match;
 }

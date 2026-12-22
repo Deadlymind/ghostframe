@@ -21,6 +21,7 @@ export default function Page() {
           <h2>What this browser keeps</h2>
           <div className="answer">
             <p>The project you are working on with its photos, so that you can go on next time, and your choice of language and colours. Other people who use this browser could open it too.</p>
+            <p>If you change the project in two tabs, both versions stay, the older one for two weeks.</p>
             <ClearWork />
           </div>
         </div>

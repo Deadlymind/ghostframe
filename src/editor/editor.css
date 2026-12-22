@@ -859,6 +859,58 @@ body:has(.editor .stage-opacity) .k-toasts {
   gap: 10px;
   margin-block-start: 8px;
 }
+/* With room beside the words, the marks lie on two sheets of paper that wait for their picture. */
+@media (min-width: 1000px) {
+  .empty {
+    grid-template: 1fr auto auto auto 1fr / minmax(0, 1.1fr) minmax(0, 0.9fr);
+    column-gap: clamp(56px, 6vw, 112px);
+    padding-inline: clamp(40px, 5vw, 96px);
+  }
+  .empty h2 {
+    grid-area: 2 / 1;
+    font-size: min(5.6vw, 92px);
+  }
+  .empty p {
+    grid-area: 3 / 1;
+  }
+  .empty-actions {
+    grid-area: 4 / 1;
+  }
+  .empty-marks {
+    grid-area: 1 / 2 / -1;
+    align-self: center;
+    width: 100%;
+    aspect-ratio: 3 / 2;
+    margin: 0;
+  }
+  .empty-marks::before,
+  .empty-marks::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border: 2px solid var(--first);
+    background: color-mix(in srgb, var(--first) 5%, var(--ground));
+  }
+  .empty-marks::after {
+    border-color: var(--second);
+    background: color-mix(in srgb, var(--second) 16%, transparent);
+    transform: translate(7%, 6%) rotate(-6deg);
+  }
+  .empty-marks svg,
+  .empty-marks svg + svg {
+    position: absolute;
+    z-index: 1;
+    top: 50%;
+    left: 50%;
+    translate: -50% -50%;
+    transform: none;
+  }
+  .empty-marks svg + svg {
+    top: 56%;
+    left: 57%;
+    rotate: -6deg;
+  }
+}
 
 /* ---------------------------------------------------------------- the camera */
 .camera {

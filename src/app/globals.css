@@ -429,11 +429,6 @@ input[type="range"]:focus-visible {
   }
 }
 
-/* The kit lists its own two keys twice, the first time without a name. */
-.k-shortcut-groups div:has(> dt:empty),
-.k-shortcut-groups section:not(:has(dt:not(:empty))) {
-  display: none;
-}
 /* While a sheet is open, the place of the scroll bar is as dark as the page below the sheet. */
 html:has(.k-sheet[open]) {
   background: color-mix(in srgb, #080a10 52%, var(--ground));
