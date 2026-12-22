@@ -79,7 +79,7 @@ export function Stage({ work, desk, setDesk, centre }: Props) {
         const image = shelf.ink(photo.id, { colour: colour(hex), light: ink.meet === "lighter", lines: look === "lines" });
         return image ? [{ image, size: photo, place: at }] : [];
       };
-      const tray = second && needsInk(look) ? { key: "", layers: [...inked(first, ink.first, still), ...inked(second, ink.second, place)] } : null;
+      const tray = second && needsInk(look) ? { layers: [...inked(first, ink.first, still), ...inked(second, ink.second, place)] } : null;
       const exposure = { look, ...layers, tray, opacity, on };
       expose(c, target, seen, exposure, element);
 

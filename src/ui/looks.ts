@@ -15,7 +15,7 @@ type Exposure = {
   /** The photo that is being moved. Missing while only the first one is looked at. */
   second?: Layer;
   /** The same photos in ink, for the looks that need them. */
-  tray?: Tray | null;
+  tray?: Pick<Tray, "layers"> | null;
   opacity: number;
   /** Which of the two is shown while blinking. */
   on: boolean;
