@@ -145,11 +145,59 @@ test("two harder photos align themselves, and a different place is left alone", 
   await section.evaluate((element) => element.scrollIntoView());
   await settle(page, 700);
   await shoot(page, "ghostframe-home-itself");
-  await section.getByRole("radio", { name: "A different place" }).check({ force: true });
+  const picture = (): Promise<string> => section.locator("canvas").first().evaluate((canvas) => (canvas as HTMLCanvasElement).toDataURL());
+  const choose = async (name: string) => {
+    await section.getByRole("radio", { name }).check({ force: true });
+    await settle(page, 500);
+  };
+  await choose("A different place");
+  await choose("Same place in October");
+  const october = await picture();
+  await choose("A different place");
   await align.click();
   await expect(verdict).toHaveText(/^Not sure, so nothing was moved\./, { timeout: 45_000 });
   await settle(page, 300);
+  // Neither photo has moved, and it is the other one that is shown.
+  expect(await picture()).not.toBe(october);
   await shoot(page, "ghostframe-home-not-sure");
+  expect(problems).toEqual([]);
+});
+
+test("the first page plays the year and makes all five files on the spot", async ({ page }) => {
+  test.setTimeout(180_000);
+  const problems = watch(page);
+  await page.goto("/");
+  await settle(page);
+  const year = page.getByRole("region", { name: "Then let the year go by" });
+  const month = year.getByRole("slider", { name: "Month of the year" });
+  await expect(month).toHaveAttribute("aria-valuetext", "July");
+  await month.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(month).toHaveAttribute("aria-valuetext", "August");
+  await year.getByRole("button", { name: "Play" }).click();
+  await expect(month).not.toHaveAttribute("aria-valuetext", "August");
+  await year.getByRole("button", { name: "Pause" }).click();
+  const film = await saved(page, () => year.getByRole("button", { name: "Save as video" }).click());
+  expect(film.name).toBe("A year at the cabin.mp4");
+  expect((await played(page, film)).duration).toBeCloseTo(6, 1);
+
+  const files = page.getByRole("region", { name: "Take it with you" });
+  const make = async (name: string): Promise<{ name: string; bytes: Buffer }> => {
+    const file = await saved(page, () => files.getByRole("button", { name }).click());
+    await expect(files.getByRole("button", { name: /^Making it/ })).toHaveCount(0);
+    return file;
+  };
+  const html = await make("Save page");
+  expect(html.name).toBe("A year at the cabin.html");
+  expect(html.bytes.toString("utf8")).toContain("<!doctype html>");
+  const video = await make("Save video");
+  expect(video.name).toBe("A year at the cabin.mp4");
+  expect((await played(page, video)).duration).toBeCloseTo(6, 1);
+  expect(jpegSize((await make("Save picture")).bytes)[0]).toBeGreaterThan(2000);
+  expect(jpegSize((await make("Save contact sheet")).bytes)[0]).toBeGreaterThan(2000);
+  const names = zipNames((await make("Save photos")).bytes);
+  expect(names).toHaveLength(12);
+  expect(names[6]).toContain("July");
   expect(problems).toEqual([]);
 });
 

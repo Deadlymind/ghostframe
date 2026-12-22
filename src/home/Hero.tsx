@@ -253,14 +253,15 @@ export function Hero() {
   }, [draw]);
 
   const shut = useCallback(async () => {
+    // The line waits in the middle. From now on it belongs to whoever takes it, even before the shutter opens again.
+    split.current = 0.5;
+    setLine(50);
     setState("matched");
     if (!(await animate(190, (t) => {
       shutter.current = 1 - t * t;
       draw();
     }))) return;
     colours.current = true;
-    split.current = 0.5;
-    setLine(50);
     await animate(300, (t) => {
       shutter.current = 1 - (1 - t) ** 2;
       draw();

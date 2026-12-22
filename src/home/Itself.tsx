@@ -53,9 +53,9 @@ export function Itself() {
     if (!target || !box || !c || !box.clientWidth || photos.current.length < 2) return;
     sharpen(target, { width: box.clientWidth, height: box.clientHeight });
     const [one, two] = photos.current;
-    tray.current = inTray(tray.current, which, [one, { ...two, place: place.current }], box, 1100);
+    tray.current = inTray(tray.current, [one, { ...two, place: place.current }], box, 1100);
     exposeInks(c, target, filling(one.size, target), tray.current.layers, box, aim);
-  }, [which]);
+  }, []);
 
   const drawMap = useCallback(() => {
     const target = map.current;

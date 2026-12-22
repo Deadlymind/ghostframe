@@ -7,18 +7,19 @@ import { colour } from "@/engine/ink";
 import { inked } from "@/engine/shelf";
 import { inkOf } from "./size";
 
-export type Tray = { key: string; layers: Layer[] };
+export type Tray = { inks: string; photos: Layer["image"][]; layers: Layer[] };
 
 /** The photos in ink. Made again only when a photo or the theme changes. */
-export function inTray(before: Tray | null, name: string, layers: Layer[], element: Element, longest: number, lines = false): Tray {
+export function inTray(before: Tray | null, layers: Layer[], element: Element, longest: number, lines = false): Tray {
   const ink = inkOf(element);
-  const key = `${name} ${ink.first} ${ink.second} ${lines}`;
-  if (before?.key === key) return { key, layers: before.layers.map((layer, index) => ({ ...layer, place: layers[index].place })) };
+  const inks = `${ink.first} ${ink.second} ${lines}`;
+  const photos = layers.map(({ image }) => image);
+  if (before?.inks === inks && photos.every((image, index) => image === before.photos[index])) return { ...before, layers: before.layers.map((layer, index) => ({ ...layer, place: layers[index].place })) };
   const make = (layer: Layer, hex: string): Layer => {
     const scale = Math.min(1, longest / Math.max(layer.size.width, layer.size.height));
     return { ...layer, image: inked(layer.image, { width: Math.round(layer.size.width * scale), height: Math.round(layer.size.height * scale) }, { colour: colour(hex), light: ink.meet === "lighter", lines }) };
   };
-  return { key, layers: layers.map((layer, index) => make(layer, index ? ink.second : ink.first)) };
+  return { inks, photos, layers: layers.map((layer, index) => make(layer, index ? ink.second : ink.first)) };
 }
 
 /** Fills a canvas with the ground of the page and adds the inks. */

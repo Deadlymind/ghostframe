@@ -37,7 +37,7 @@ function One({ look, layers }: { look: Look; layers: [Layer, Layer] | null }) {
     const draw = () => {
       sharpen(target, size);
       const [first, second] = layers;
-      const tray = needsInk(look) ? inTray(null, look, layers, target, 620, look === "lines") : null;
+      const tray = needsInk(look) ? inTray(null, layers, target, 620, look === "lines") : null;
       expose(c, target, filling(first.size, target), { look, first, second, tray, opacity: 0.5, on }, target);
     };
     draw();
