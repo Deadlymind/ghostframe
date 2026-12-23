@@ -31,7 +31,7 @@
 /* Both copies change lines at the same place: language.css knows only the heading. */
 html:not([lang="en"]) .title span {
   overflow-wrap: anywhere;
-  hyphens: auto;
+  hyphens: manual;
 }
 .title h1 {
   position: relative;

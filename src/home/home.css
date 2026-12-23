@@ -76,7 +76,7 @@
 }
 html:not([lang="en"]) .hero-copy {
   overflow-wrap: anywhere;
-  hyphens: auto;
+  hyphens: manual;
 }
 .hero-copy {
   color: var(--second);
