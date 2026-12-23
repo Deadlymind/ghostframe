@@ -6,6 +6,7 @@ import {
   HardDrive,
   Download,
 } from "lucide-react";
+import { DesignNote } from "@/design/DesignSwitch";
 import { product as p } from "./product";
 import { guide as g } from "./guide-data";
 
@@ -107,6 +108,7 @@ export function Privacy() {
             <div>
               <h2>{q}</h2>
               <p>{a}</p>
+              {i === 1 ? <DesignNote /> : null}
             </div>
           </section>
         );
