@@ -445,15 +445,46 @@ function ascend(a: Study, b: Study, list: Candidate[], report: Report): Candidat
 
 /** Outlines that agree less than this are no proof, however much worse all other placements are. */
 const least = 0.3;
-/** By how much the winner has to be better on the finest outlines. Between different places with equal tiles or windows it is 0.03 at most. */
+/** By how much the winner has to be better. Between different places with equal tiles or windows it is 0.03 at most. */
 const lead = 0.06;
+
+/** How far a photo is pushed to find out whether something holds it, and how much agreement that has to cost. */
+const push = 0.02;
+const grip = 0.07;
+
+/**
+ * Whether the photo is held where it lies. Tree trunks, a railing or the horizon let it slide
+ * along, and in a tiny or very noisy photo no outline is sharp enough to hold it. Then the
+ * place is a guess, even if nothing else comes close.
+ */
+function held(a: Study, b: Study, place: Place): boolean {
+  const last = a.levels.length - 1;
+  const value = (one: Place) => agreement(a.levels[last], a.size, b.levels[last], b.size, one, 2);
+  const limit = value(place) - grip;
+  let easiest = 0;
+  let most = -1;
+  const pushed = (angle: number) => {
+    const there = value({ ...place, x: place.x + push * Math.cos(angle), y: place.y + push * Math.sin(angle) });
+    if (there <= most) return;
+    most = there;
+    easiest = angle;
+  };
+  for (let way = 0; way < 12; way += 1) pushed((way * Math.PI) / 6);
+  // Lines may run in any direction, and a push across them says nothing.
+  for (let by = Math.PI / 12; by > 0.02; by /= 2) {
+    const from = easiest;
+    pushed(from - by);
+    pushed(from + by);
+  }
+  return most < limit;
+}
 
 /**
  * Places the photo on the highest summit, and says whether that is clearly the right one.
  *
- * On the finest outlines the right placement gains, and all others lose. So whatever comes
- * close is compared there, each at its very best: a placement one window further is no worse
- * than the right one until the curtains are looked at.
+ * Whatever comes close is compared at its very best and on all outlines, the coarse and the
+ * fine ones: a placement one window further is no worse than the right one until the curtains
+ * are looked at, and one brick further no worse until the stains on the wall are.
  */
 function decide(a: Study, b: Study, summits: Candidate[]): Match {
   const nothing = { place: still, agreement: 0, rival: 0, sure: false };
@@ -468,7 +499,10 @@ function decide(a: Study, b: Study, summits: Candidate[]): Match {
   };
   // The live camera has no finer outlines that could be asked.
   if (last <= judge) return answer(refine(a, b, top, judge, last).place, (alike, rival) => alike > least && alike > rival + 0.15);
-  if (top.value > 0.35 && top.value > (summits[1]?.value ?? 0) + 0.15) return answer(refine(a, b, top, judge, last).place, () => true);
+  if (top.value > 0.35 && top.value > (summits[1]?.value ?? 0) + 0.15) {
+    const { place } = refine(a, b, top, judge, last);
+    return answer(place, () => held(a, b, place));
+  }
   const closer: Candidate[] = [];
   for (const summit of summits.slice(0, 7)) {
     if (summit.value < top.value * 0.7) break;
@@ -480,10 +514,17 @@ function decide(a: Study, b: Study, summits: Candidate[]): Match {
   const finest = closer
     .filter(({ value }) => value > most - 0.12)
     .map((one) => refine(a, b, one, last, last))
-    .sort((one, two) => two.value - one.value);
+    .map((one) => ({ ...one, whole: a.levels.reduce((sum, level, at) => sum + agreement(level, a.size, b.levels[at], b.size, one.place), 0) / a.levels.length }))
+    .sort((one, two) => two.whole - one.whole);
   const [winner] = finest;
-  const strongest = finest.find((other) => apart(other.place, winner.place) > same / 2)?.value ?? 0;
-  return answer(winner.place, (alike) => alike > least && winner.value > least && winner.value > strongest + lead);
+  const others = finest.filter((other) => apart(other.place, winner.place) > same / 2);
+  const ahead = winner.whole - Math.max(0, ...others.map(({ whole }) => whole));
+  const sharper = winner.value - Math.max(0, ...others.map(({ value }) => value));
+  return answer(
+    winner.place,
+    // Nowhere behind, and somewhere clearly ahead.
+    (alike) => alike > least && winner.value > least && ahead > lead / 2 && sharper > -0.01 && Math.max(ahead, sharper) > lead && held(a, b, winner.place),
+  );
 }
 
 /** What somebody lays on top of each other by hand is off by less than this. */

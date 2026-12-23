@@ -108,6 +108,37 @@ describe("saying when it is not sure", () => {
     };
     expect(align(july, study(grey)).sure).toBe(false);
   });
+
+  // The trunks of a wood in winter, a railing, the horizon: along such lines a photo fits wherever it is pushed.
+  describe("lines that all run the same way", () => {
+    const lines = (degrees: number, across: number, down: number, marks: boolean) => {
+      let seed = 11;
+      const next = () => {
+        seed = (seed * 16807) % 2147483647;
+        return seed / 2147483647;
+      };
+      const tones = Array.from({ length: 200 }, next);
+      const turn = (degrees * Math.PI) / 180;
+      return study({
+        ...size,
+        data: Float32Array.from({ length: size.width * size.height }, (_, at) => {
+          const x = (at % size.width) + across;
+          const y = Math.floor(at / size.width) + down;
+          if (marks && [[90, 60], [250, 170], [300, 50]].some(([mx, my]) => Math.hypot(x - mx, y - my) < 16)) return 0.95;
+          return tones[Math.floor((x * Math.cos(turn) + y * Math.sin(turn) + 800) / 11)] * 0.8 + next() * 0.1;
+        }),
+      });
+    };
+    it.each([0, 11, 38, 90])("%i degrees", (degrees) => {
+      expect(align(lines(degrees, 0, 0, false), lines(degrees, 18, 12, false)).sure).toBe(false);
+    });
+    it.each([0, 11, 38])("%i degrees, with something that holds the photo", (degrees) => {
+      const match = align(lines(degrees, 0, 0, true), lines(degrees, 18, 12, true));
+      expect(match.sure).toBe(true);
+      const diagonal = Math.hypot(size.width, size.height);
+      expect(apart(match.place, { ...still, x: 18 / diagonal, y: 12 / diagonal })).toBeLessThan(0.002);
+    });
+  });
 });
 
 it("reports every line of the map while it works", () => {
