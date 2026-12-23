@@ -4,7 +4,7 @@
 import { expect, type Page, test } from "@playwright/test";
 import { png } from "./samples";
 import { report, settle, shoot, sizes, watch } from "./site";
-import { add, frames, match, open, photo, saved, value } from "./table";
+import { add, frames, leaveEarlierWork, match, open, photo, saved, seeEarlierWork, value } from "./table";
 
 const garden = [photo("roll-1", "IMG_20230709_101500.webp"), photo("roll-3", "IMG_20231022_091500.webp"), photo("roll-4", "IMG_20240114_120000.webp"), photo("roll-5", "IMG_20240421_120000.webp")];
 const june = photo("roll-6", "IMG_20240616_120000.webp");
@@ -173,6 +173,24 @@ test("a project file replaces the open work, and one click brings that back", as
   await expect(frames(page).nth(2)).toHaveAccessibleName(/Winter, in place$/);
 });
 
+test("work that the first version of this design has saved opens as it was", async ({ page }) => {
+  const problems = watch(page);
+  await page.goto("/guide/");
+  await leaveEarlierWork(page);
+  await page.goto("/editor/");
+  await seeEarlierWork(page);
+  // It goes on from here, and stays saved.
+  await page.getByRole("tab", { name: "Line up" }).click();
+  await page.getByRole("button", { name: "Line up all photos" }).click();
+  await expect(page.getByText("1 photo did not find its place.")).toBeVisible({ timeout: 45_000 });
+  await expect(frames(page).nth(1)).toHaveAccessibleName(/Autumn, in place$/);
+  await page.waitForTimeout(1200);
+  await page.reload();
+  await expect(frames(page).nth(1)).toHaveAccessibleName(/Autumn, in place$/);
+  await expect(frames(page).nth(2)).toHaveAccessibleName(/not sure$/);
+  expect(problems).toEqual([]);
+});
+
 test("a photo and its entry in the list are written in one step", async ({ page }) => {
   await page.addInitScript(() => {
     const steps: IDBTransaction[] = [];
@@ -293,6 +311,8 @@ test.describe("a whole roll of film on a phone", () => {
     await send("touchEnd", []);
     const times = await page.evaluate(() => (window as unknown as { times: number[] }).times.slice(1).sort((a, b) => a - b));
     await page.getByRole("tab", { name: "Output" }).tap();
+    // The bar for playing the video comes in above the list, and the list moves down.
+    await settle(page, 500);
     await page.getByRole("radio", { name: /^Contact sheet/ }).check({ force: true });
     await settle(page, 800);
     await shoot(page, "ghostframe-phone-36-sheet");

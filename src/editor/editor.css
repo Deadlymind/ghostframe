@@ -1,8 +1,9 @@
-/* The enlarger table. It fills the window: tools, picture and film, with the panel at the end. */
+/* The enlarger table. It fills the window: tools, picture and film, with the panel at the end.
+   The tools are as wide as their longest word, which is a long one in some languages. */
 .editor {
   --edge-room: 20px;
   display: grid;
-  grid-template: "tools table panel" minmax(0, 1fr) "strip strip panel" auto / 86px minmax(0, 1fr) 356px;
+  grid-template: "tools table panel" minmax(0, 1fr) "strip strip panel" auto / minmax(86px, min-content) minmax(0, 1fr) 356px;
   height: calc(100svh - 60px);
   min-height: 560px;
 }
@@ -30,6 +31,7 @@
   align-items: stretch;
   gap: 2px;
   min-height: 0;
+  max-width: 128px;
   padding: 6px;
   overflow: hidden auto;
   scrollbar-width: none;
@@ -51,7 +53,7 @@
   font-weight: 500;
   line-height: 1.12;
   text-align: center;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
   transition: background-color 0.14s;
 }
 .tool:hover {
@@ -1076,6 +1078,7 @@ body:has(.editor .stage-opacity) .k-toasts {
     flex-direction: row;
     align-items: center;
     gap: 2px;
+    max-width: none;
     padding: 2px 8px;
     overflow: auto hidden;
   }

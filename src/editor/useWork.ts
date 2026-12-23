@@ -74,6 +74,10 @@ export function useWork(onPlaced: (count: number) => void) {
   useEffect(() => {
     now.current = doc.value;
   }, [doc.value]);
+  // Up here, because the search below begins in the same moment and comes back to this photo.
+  useEffect(() => {
+    chosenNow.current = chosen;
+  }, [chosen]);
   useEffect(() => {
     placed.current = onPlaced;
   });
@@ -469,9 +473,6 @@ export function useWork(onPlaced: (count: number) => void) {
   // ------------------------------------------------------------- what is shown
 
   const { photos } = doc.value;
-  useEffect(() => {
-    chosenNow.current = chosen;
-  }, [chosen]);
   const selected = Math.max(
     0,
     photos.findIndex(({ id }) => id === chosen),

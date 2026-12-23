@@ -188,12 +188,12 @@
   font-variation-settings: "SHRP" var(--sharp);
 }
 @media (pointer: fine) {
-  .for-touch {
+  .console-hint.for-touch {
     display: none;
   }
 }
 @media not (pointer: fine) {
-  .for-mouse {
+  .console-hint.for-mouse {
     display: none;
   }
 }
