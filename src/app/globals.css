@@ -334,3 +334,10 @@
     }
   }
 }
+
+/* The three ways to play share the room as their words need it. */
+html:not([lang="en"]) .cut-studio .cut-options button {
+  flex: 1 1 auto;
+  min-width: min-content;
+  padding-inline: 2px;
+}
