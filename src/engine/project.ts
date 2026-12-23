@@ -18,6 +18,10 @@ export type Photo = Size & {
   place: Place;
   /** Where the outlines fit best, once somebody has looked. */
   found: Place | null;
+  /** The best of several places that fit about equally well. */
+  guess: Place | null;
+  /** Its place is to be looked for. This stays until there is an answer, also when the page closes in between. */
+  seeking: boolean;
   /** What its light needs to be like the first photo's, once measured. */
   light: Light | null;
 };
@@ -67,40 +71,56 @@ export type Project = {
 export const most = 36;
 export const frameLimits = { zoom: [0.5, 4], trimmed: [1, 4], shift: 0.6 } as const;
 export const secondLimits = [1, 60] as const;
+/** A video of so many photos is this many seconds long, until somebody chooses otherwise. Half a second is enough to see one. */
+export const lengthFor = (count: number): number => clamp(Math.round(count / 2), 6, secondLimits[1]);
 
 export const blank = (): Project => ({
   title: "",
   photos: [],
   frame: { shape: "first", border: "trim", zoom: 1, x: 0, y: 0, angle: 0 },
-  output: { kind: "page", size: 1080, move: "steps", seconds: 6, soft: true, back: false, layout: "side", file: "jpeg", words: true, days: false, count: false },
+  output: { kind: "page", size: 1080, move: "steps", seconds: lengthFor(0), soft: true, back: false, layout: "side", file: "jpeg", words: true, days: false, count: false },
   light: 0,
 });
 
 const nothing: Light = { red: 0, green: 0, blue: 0 };
+
+const untouched = ({ x, y, scale, angle }: Place): boolean => x === 0 && y === 0 && scale === 1 && angle === 0;
 
 /**
  * After the order changed: whichever photo is first now lies still, and the others
  * keep their position relative to it. `was` is the photo that was first before.
  */
 function rebase(photos: Photo[], was?: string): Photo[] {
-  const [first] = photos;
+  const [first, ...others] = photos;
   if (!first) return photos;
-  const { place, light } = first;
-  if (place.x === 0 && place.y === 0 && place.scale === 1 && place.angle === 0 && !light && !first.found) return photos;
+  const { place, light, found } = first;
+  const centred = untouched(place);
+  if (centred && !light && !found && !first.guess && !first.seeking && (first.id === was || !was)) return photos;
+  const stays: Photo = { ...first, place: still, found: null, guess: null, seeking: false, light: null };
+  // Nobody knows yet where the new first photo lies, so nothing that was found is true for it.
+  if (was && first.id !== was && !found && centred) {
+    const again = others.some((photo) => photo.found || photo.guess || photo.seeking);
+    return [stays, ...others.map((photo) => (again ? { ...photo, found: null, guess: null, seeking: true, light: null } : photo))];
+  }
   const back = inverse(place);
-  return photos.map((photo, index) => {
-    if (!index) return { ...photo, place: still, found: null, light: null };
-    // The photo that was first is where the outlines of the new one were measured against.
-    const old = photo.id === was;
-    const found = old ? still : photo.found;
-    const own = old ? nothing : photo.light;
-    return {
-      ...photo,
-      place: sane(joined(back, photo.place)),
-      found: found && first.found ? sane(joined(inverse(first.found), found)) : null,
-      light: own && light ? { red: own.red - light.red, green: own.green - light.green, blue: own.blue - light.blue } : null,
-    };
-  });
+  return [
+    stays,
+    ...others.map((photo) => {
+      // The photo that was first is where the outlines of the new one were measured against.
+      const old = photo.id === was;
+      const own = old ? nothing : photo.light;
+      const moved = (one: Place | null) => (one && found ? sane(joined(inverse(found), one)) : null);
+      // Without a place of its own there is nothing to keep.
+      const lost = !old && !photo.found && untouched(photo.place);
+      return {
+        ...photo,
+        place: lost ? still : sane(joined(back, photo.place)),
+        found: moved(old ? still : photo.found),
+        guess: moved(photo.guess),
+        light: own && light ? { red: own.red - light.red, green: own.green - light.green, blue: own.blue - light.blue } : null,
+      };
+    }),
+  ];
 }
 const reorder = (project: Project, photos: Photo[]): Project => ({ ...project, photos: rebase(photos, project.photos[0]?.id) });
 
@@ -111,6 +131,11 @@ export const removePhoto = (project: Project, id: string): Project =>
     project.photos.filter((photo) => photo.id !== id),
   );
 export const changePhoto = (project: Project, id: string, change: Partial<Photo>): Project => ({ ...project, photos: project.photos.map((photo) => (photo.id === id ? { ...photo, ...change } : photo)) });
+
+/** Has these photos looked for. */
+export const seekPhotos = (project: Project, ids: readonly string[]): Project => ({ ...project, photos: project.photos.map((photo, index) => (index && ids.includes(photo.id) ? { ...photo, seeking: true } : photo)) });
+/** Gives up on whatever has not been found yet. */
+export const restPhotos = (project: Project): Project => (project.photos.some(({ seeking }) => seeking) ? { ...project, photos: project.photos.map((photo) => (photo.seeking ? { ...photo, seeking: false } : photo)) } : project);
 
 export function movePhoto(project: Project, id: string, to: number): Project {
   const from = project.photos.findIndex((photo) => photo.id === id);
@@ -221,7 +246,7 @@ export function check(value: unknown): Project | null {
     const height = number(photo.height, 0, 0, 40_000);
     if (!/^[\w-]+$/.test(id) || seen.has(id) || width < 1 || height < 1) return [];
     seen.add(id);
-    return [{ id, name: text(photo.name, 200), label: text(photo.label, 80), day: sound(text(photo.day, 10)), width, height, place: place(photo.place), found: photo.found ? place(photo.found) : null, light: light(photo.light) }];
+    return [{ id, name: text(photo.name, 200), label: text(photo.label, 80), day: sound(text(photo.day, 10)), width, height, place: place(photo.place), found: photo.found ? place(photo.found) : null, guess: photo.guess ? place(photo.guess) : null, seeking: photo.seeking === true, light: light(photo.light) }];
   });
   if (!photos.length) return null;
   const frame = loose(from.frame);

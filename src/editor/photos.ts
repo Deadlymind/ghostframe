@@ -21,7 +21,7 @@ async function sampleBlob(id: string): Promise<Blob> {
 /** A photo of a stored project, from this site or from this device. */
 export const storedBlob = (id: string): Promise<Blob | undefined> => (isSampleId(id) ? sampleBlob(id) : keptPhoto(id));
 
-export const newPhoto = (id: string, name: string, size: { width: number; height: number }, day = ""): Photo => ({ id, name, label: "", day, width: size.width, height: size.height, place: still, found: null, light: null });
+export const newPhoto = (id: string, name: string, size: { width: number; height: number }, day = ""): Photo => ({ id, name, label: "", day, width: size.width, height: size.height, place: still, found: null, guess: null, seeking: false, light: null });
 
 /** Photos of this site as a project. */
 export async function samples(shelf: Shelf, list: readonly { file: string; day: string; more?: Partial<Photo> }[]): Promise<Project> {
@@ -44,8 +44,10 @@ export async function sampleRoll(shelf: Shelf): Promise<Project> {
   return { ...project, output: { ...project.output, kind: "video", days: true } };
 }
 
+/** `lost` are the names of photos that could not be found. */
+type Brought = { project: Project; lost: string[] };
 /** Puts the photos of a project on the shelf. Those that cannot be found are taken out of it. */
-export async function bring(project: Project, shelf: Shelf, blob: (id: string) => Promise<Blob | undefined>): Promise<{ project: Project; lost: number }> {
+export async function bring(project: Project, shelf: Shelf, blob: (id: string) => Promise<Blob | undefined>): Promise<Brought> {
   const lost: string[] = [];
   for (const { id } of project.photos) {
     if (shelf.has(id)) continue;
@@ -57,7 +59,7 @@ export async function bring(project: Project, shelf: Shelf, blob: (id: string) =
       lost.push(id);
     }
   }
-  return { project: lost.reduce(removePhoto, project), lost: lost.length };
+  return { project: lost.reduce(removePhoto, project), lost: project.photos.filter(({ id }) => lost.includes(id)).map(({ name }) => name) };
 }
 
 const endings: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/avif": "avif", "image/gif": "gif" };
@@ -74,7 +76,7 @@ export function packProject(project: Project, shelf: Shelf): Promise<Blob> {
   return pack([{ name: "project.json", blob: settings }, ...photos], "application/x-ghostframe");
 }
 /** Reads a project file, or throws. */
-export async function unpackProject(file: Blob, shelf: Shelf): Promise<{ project: Project; lost: number }> {
+export async function unpackProject(file: Blob, shelf: Shelf): Promise<Brought> {
   const files = await unpack(file);
   const project = check(JSON.parse((await files.get("project.json")?.text()) ?? "null"));
   if (!project) throw new RangeError("No project in this file");

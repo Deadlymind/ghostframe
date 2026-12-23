@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
+import type { Match } from "./align";
 import { apart, inverse, joined, onto, type Place, still } from "./geometry";
-import { addPhotos, blank, changePhoto, check, cutOf, dimensions, inOrder, type Kind, movePhoto, most, type Photo, type Project, ratioOf, removePhoto, sortByDay, usable } from "./project";
-import { lineUp } from "./series";
+import { addPhotos, blank, changePhoto, check, cutOf, dimensions, inOrder, type Kind, lengthFor, movePhoto, most, type Photo, type Project, ratioOf, removePhoto, restPhotos, seekPhotos, sortByDay, usable } from "./project";
+import { between as pair, onward } from "./series";
 import { plan } from "./sheet";
 import { clock, momentOf, sequence, steps, sway } from "./timeline";
 
-const photo = (id: string, place: Place = still, more: Partial<Photo> = {}): Photo => ({ id, name: `${id}.jpg`, label: "", day: "", width: 1500, height: 1000, place, found: null, light: null, ...more });
+const photo = (id: string, place: Place = still, more: Partial<Photo> = {}): Photo => ({ id, name: `${id}.jpg`, label: "", day: "", width: 1500, height: 1000, place, found: null, guess: null, seeking: false, light: null, ...more });
 const b: Place = { x: 0.05, y: 0.02, scale: 1.1, angle: 5 };
 const c: Place = { x: -0.04, y: 0, scale: 0.9, angle: -3 };
 const three = (): Project => addPhotos(blank(), [photo("a"), photo("b", b, { found: b, light: { red: 0.4, green: 0.2, blue: 0 } }), photo("c", c, { light: { red: 1, green: 1, blue: 1 } })]);
@@ -33,6 +34,29 @@ describe("a project", () => {
     expect(less.photos.map(({ id }) => id)).toEqual(["b", "c"]);
     expect(apart(between(less, "b", "c"), between(before, "b", "c"))).toBeLessThan(1e-12);
     expect(removePhoto(removePhoto(less, "b"), "c").photos).toEqual([]);
+  });
+  it("looks for all photos again when nobody knows where the new first one lies", () => {
+    const next = movePhoto(three(), "c", 0);
+    expect(next.photos.map(({ id }) => id)).toEqual(["c", "a", "b"]);
+    expect(next.photos[0]).toMatchObject({ place: { ...still }, seeking: false });
+    // What was found, was found on another photo.
+    for (const { found, seeking, light } of next.photos.slice(1)) expect([found, seeking, light]).toEqual([null, true, null]);
+    // As long as nobody has asked for it, nothing starts by itself.
+    const fresh = addPhotos(blank(), [photo("a"), photo("b"), photo("c")]);
+    expect(movePhoto(fresh, "c", 0).photos.map(({ place, seeking }) => [place, seeking])).toEqual([[still, false], [still, false], [still, false]]);
+  });
+  it("goes on looking for the others when a photo is moved or removed", () => {
+    const busy = seekPhotos(three(), ["a", "c"]);
+    // The first photo is what the others are laid on.
+    expect(busy.photos.map(({ seeking }) => seeking)).toEqual([false, false, true]);
+    expect(removePhoto(busy, "b").photos.map(({ seeking }) => seeking)).toEqual([false, true]);
+    expect(movePhoto(busy, "c", 1).photos.map(({ id, seeking }) => [id, seeking])).toEqual([["a", false], ["c", true], ["b", false]]);
+    expect(restPhotos(busy).photos.some(({ seeking }) => seeking)).toBe(false);
+    const calm = three();
+    expect(restPhotos(calm)).toBe(calm);
+  });
+  it("gives a whole roll enough time in a video", () => {
+    expect([0, 2, 12, 13, 36].map(lengthFor)).toEqual([6, 6, 6, 7, 18]);
   });
   it("sorts by day and leaves photos without one behind their neighbour", () => {
     const days = { a: "2024-05-01", b: "", c: "2023-01-01" };
@@ -96,6 +120,13 @@ describe("reading a project", () => {
     const project = three();
     expect(check(JSON.parse(JSON.stringify(project)))).toEqual(project);
   });
+  it("remembers doubt, and what is still to be looked for", () => {
+    const project = addPhotos(blank(), [photo("a"), photo("b", still, { guess: b }), photo("c", still, { seeking: true })]);
+    expect(check(JSON.parse(JSON.stringify(project)))).toEqual(project);
+    // Projects from before did not know either of them.
+    const old = JSON.parse(JSON.stringify(project), (key, value) => (key === "guess" || key === "seeking" ? undefined : value));
+    expect(check(old)?.photos.map(({ guess, seeking }) => [guess, seeking])).toEqual([[null, false], [null, false], [null, false]]);
+  });
   it("puts nonsense right", () => {
     const found = check({
       title: "x".repeat(500),
@@ -123,35 +154,61 @@ describe("reading a project", () => {
 });
 
 describe("lining up a series", () => {
-  const sure = { agreement: 0.6, rival: 0.2, sure: true };
-  const unsure = { agreement: 0.2, rival: 0.19, sure: false };
-  it("asks a neighbour when a photo has nothing in common with the first one", async () => {
+  const sure = (place: Place): Match => ({ place, agreement: 0.6, rival: 0.2, sure: true });
+  const unsure = (place: Place = still): Match => ({ place, agreement: 0.2, rival: 0.19, sure: false });
+  /** Answers one question after the other, until there are none. */
+  const run = (start: Project, say: (first: string, second: string) => Match, answers = new Map<string, Match>()) => {
+    const asked: string[] = [];
+    let project = start;
+    for (let turn = 0; turn < 99; turn += 1) {
+      const next = onward(project, answers);
+      project = next.project;
+      if (!next.ask) return { project, asked };
+      const [first, second] = next.ask;
+      asked.push(`${first}${second}`);
+      answers.set(pair(first, second), say(first, second));
+    }
+    throw new Error("It never comes to an end");
+  };
+  const roll = (...ids: string[]) => seekPhotos(addPhotos(blank(), ids.map((id) => photo(id))), ids);
+
+  it("asks a neighbour when a photo has nothing in common with the first one", () => {
     // Every photo fits only the one before it, as on a building site.
     const step: Place = { x: 0.01, y: 0, scale: 1.02, angle: 1 };
-    const asked: string[] = [];
-    const found = await lineUp({
-      ids: ["1", "2", "3", "4"],
-      align: async (first, second) => {
-        asked.push(`${first}${second}`);
-        return Number(second) - Number(first) === 1 ? { ...sure, place: step } : { ...unsure, place: still };
-      },
-    });
-    expect(found.map(({ sure: yes }) => yes)).toEqual([true, true, true]);
-    expect(found.map(({ via }) => via)).toEqual([undefined, "2", "3"]);
-    expect(apart(found[2].place, joined(step, joined(step, step)))).toBeLessThan(1e-12);
+    const { project, asked } = run(roll("1", "2", "3", "4"), (first, second) => (Number(second) - Number(first) === 1 ? sure(step) : unsure()));
+    expect(project.photos.slice(1).every(({ found, seeking }) => found && !seeking)).toBe(true);
+    expect(apart(project.photos[3].place, joined(step, joined(step, step)))).toBeLessThan(1e-12);
     // Nobody is asked twice.
     expect(new Set(asked).size).toBe(asked.length);
   });
-  it("lets photos that lie in place already help a new one", async () => {
-    const known = new Map([["2", b]]);
-    const found = await lineUp({ ids: ["1", "2", "3"], known, align: async (first) => (first === "2" ? { ...sure, place: c } : { ...unsure, place: still }) });
-    expect(found).toHaveLength(1);
-    expect(found[0]).toMatchObject({ id: "3", sure: true, via: "2" });
-    expect(apart(found[0].place, joined(b, c))).toBeLessThan(1e-12);
+  it("lets photos that lie in place already help a new one", () => {
+    const start = seekPhotos(addPhotos(blank(), [photo("1"), photo("2", b, { found: b }), photo("3")]), ["3"]);
+    const { project, asked } = run(start, (first) => (first === "2" ? sure(c) : unsure()));
+    expect(asked).toEqual(["13", "23"]);
+    expect(project.photos[1]).toBe(start.photos[1]);
+    expect(project.photos[2].found && apart(project.photos[2].found, joined(b, c))).toBeLessThan(1e-12);
   });
-  it("reports photos that fit nowhere", async () => {
-    const found = await lineUp({ ids: ["1", "2", "3"], align: async (_, second) => (second === "3" ? { ...unsure, place: still } : { ...sure, place: still }) });
-    expect(found.map(({ id, sure: yes }) => [id, yes])).toEqual([["2", true], ["3", false]]);
+  it("keeps the best guess of a photo that fits nowhere, and does not lay it there", () => {
+    const { project } = run(roll("1", "2", "3"), (_, second) => (second === "3" ? unsure(c) : sure(b)));
+    expect(project.photos[1]).toMatchObject({ place: b, found: b, guess: null, seeking: false });
+    expect(project.photos[2]).toMatchObject({ place: still, found: null, guess: c, seeking: false });
+  });
+  it("goes on where it stopped, whatever happens in the middle", () => {
+    const answers = new Map([[pair("1", "2"), sure(b)]]);
+    const half = onward(roll("1", "2", "3", "4"), answers);
+    expect(half.ask).toEqual(["1", "3"]);
+    expect(half.project.photos.map(({ found, seeking }) => [!!found, seeking])).toEqual([[false, false], [true, false], [false, true], [false, true]]);
+    // One photo goes, another one comes.
+    const changed = seekPhotos(addPhotos(removePhoto(half.project, "3"), [photo("5")]), ["5"]);
+    const { project, asked } = run(changed, () => sure(c), answers);
+    expect(asked).toEqual(["14", "15"]);
+    expect(project.photos.map(({ id, found }) => [id, !!found])).toEqual([["1", false], ["2", true], ["4", true], ["5", true]]);
+  });
+  it("has nothing to do when nothing is asked for", () => {
+    const calm = three();
+    expect(onward(calm, new Map())).toEqual({ project: calm, ask: undefined });
+    expect(onward(calm, new Map()).project).toBe(calm);
+    expect(onward(blank(), new Map()).ask).toBeUndefined();
   });
 });
 

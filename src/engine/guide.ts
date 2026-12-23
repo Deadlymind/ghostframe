@@ -3,6 +3,12 @@ import { type Place, radians } from "./geometry";
 
 export type Way = "left" | "right" | "up" | "down" | "closer" | "back" | "anticlockwise" | "clockwise" | "hold";
 
+/** The same from the other side of the camera, for the one that looks at its owner. */
+export function mirrored(way: Way): Way {
+  const other: Partial<Record<Way, Way>> = { left: "right", right: "left", clockwise: "anticlockwise", anticlockwise: "clockwise" };
+  return other[way] ?? way;
+}
+
 /** Less than this is as good as anybody can hold a camera. In parts of the picture's diagonal. */
 const steady = 0.012;
 

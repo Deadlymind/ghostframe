@@ -7,10 +7,9 @@ import { type CSSProperties, type KeyboardEvent, type PointerEvent, useCallback,
 import { hand } from "@/editor/handover";
 import { Aligner } from "@/engine/aligner";
 import { type Layer, lay } from "@/engine/draw";
-import { luma } from "@/engine/features";
 import { onto, type Place, type Spot, still } from "@/engine/geometry";
 import { colour, levels } from "@/engine/ink";
-import { gauge, meter } from "@/engine/score";
+import { scoreOf } from "@/engine/score";
 import { accepted, inked } from "@/engine/shelf";
 import { t } from "@/i18n";
 import { toast, useCommands, useIntake } from "@/kit";
@@ -20,7 +19,7 @@ import { RingMark } from "@/ui/Ring";
 import { calm, inkOf, sharpen, useSize } from "@/ui/size";
 import { useLocale } from "@/use-locale";
 import { iris } from "./iris";
-import { pixelsOf, sample, sizeOf } from "./sample";
+import { sample, sizeOf } from "./sample";
 
 const first = { file: "hero-july", day: "2023-07-14" };
 const second = { file: "hero-january", day: "2024-01-14" };
@@ -28,8 +27,15 @@ const second = { file: "hero-january", day: "2024-01-14" };
 const apart: Place = { x: 0.052, y: -0.024, scale: 1.07, angle: -4.6 };
 /** The register mark sits on the house, on both photos. */
 const mark: Spot = { x: -0.052, y: 0.058 };
-/** From here on the last few pixels are done for you. */
-const enough = 95.5;
+/**
+ * When the two rings lie on each other within this many pixels, the rest is done for the visitor:
+ * the last pixels, and what is left of the turn and the size. A finger covers the ring it moves.
+ */
+const onTop = 18;
+/** Who has turned the photo far away wants to go on playing. */
+const about = ({ scale, angle }: Place): boolean => Math.abs(angle) < 12 && Math.abs(Math.log(scale)) < 0.2;
+/** The headline goes all the way from blunt to sharp, whatever number it starts with. */
+const sharpness = (score: number): number => Math.max(0, Math.min(100, ((score - scoreOf(apart, still)) / (100 - scoreOf(apart, still))) * 100));
 
 type State = "loading" | "apart" | "searching" | "matched";
 type Look = { width: number; height: number; k: number; x: number; y: number; sky: number };
@@ -66,7 +72,7 @@ function soften(image: HTMLCanvasElement): HTMLCanvasElement {
   return image;
 }
 
-type Pictures = { layers: [Layer, Layer]; score: (place: Place) => number };
+type Pictures = { layers: [Layer, Layer] };
 
 export function Hero() {
   const language = useLocale();
@@ -172,11 +178,11 @@ export function Hero() {
   const put = useCallback(
     (next: Place) => {
       place.current = next;
-      const value = pictures.current ? pictures.current.score(next) : 0;
-      root.current?.style.setProperty("--sharp", String(Math.round(value)));
+      const value = pictures.current ? scoreOf(next, still) : 0;
+      root.current?.style.setProperty("--score", String(Math.round(value)));
+      root.current?.style.setProperty("--sharp", String(Math.round(sharpness(value))));
       setScore(value);
       draw();
-      return value;
     },
     [draw],
   );
@@ -219,11 +225,7 @@ export function Hero() {
       { image: before, size: sizeOf(before), place: still },
       { image: after, size: sizeOf(after), place: still },
     ];
-    const [a, b] = layers.map((layer) => {
-      const small = pixelsOf(layer.image, layer.size, 360);
-      return meter(luma(small.data, small.width, small.height), layer.size);
-    });
-    pictures.current = { layers, score: gauge(a, b, still) };
+    pictures.current = { layers };
     // The one big moment: the print develops in place, then slips.
     put(calm() ? apart : still);
     await animate(420, (t) => {
@@ -252,6 +254,21 @@ export function Hero() {
     return () => observer.disconnect();
   }, [draw]);
 
+  // One finger may scroll the page. Two of them turn the photo, and the page must not take that for scrolling.
+  useEffect(() => {
+    const box = stage.current;
+    if (!box) return;
+    const hold = (event: TouchEvent) => {
+      if (event.touches.length > 1 && event.cancelable) event.preventDefault();
+    };
+    box.addEventListener("touchstart", hold, { passive: false });
+    box.addEventListener("touchmove", hold, { passive: false });
+    return () => {
+      box.removeEventListener("touchstart", hold);
+      box.removeEventListener("touchmove", hold);
+    };
+  }, []);
+
   const shut = useCallback(async () => {
     // The line waits in the middle. From now on it belongs to whoever takes it, even before the shutter opens again.
     split.current = 0.5;
@@ -269,10 +286,13 @@ export function Hero() {
   }, [animate, draw]);
 
   const settle = useCallback(async () => {
-    if (!pictures.current || pictures.current.score(place.current) < enough) return;
-    // Another key in the meantime means that somebody is still at it.
-    if (await glide(still, 160)) await shut();
-  }, [glide, shut]);
+    const look = view();
+    if (!pictures.current || !look || !about(place.current)) return;
+    const pin = onto(place.current, mark);
+    if (Math.hypot(pin.x - mark.x, pin.y - mark.y) * look.k > onTop) return;
+    // Slow enough to see how the last turn makes the headline sharp. Another key in the meantime means that somebody is still at it.
+    if (await glide(still, 200 + 10 * (100 - scoreOf(place.current, still)))) await shut();
+  }, [glide, shut, view]);
 
   const takeApart = () => {
     colours.current = false;
@@ -361,13 +381,13 @@ export function Hero() {
   const matched = state === "matched";
   const [july, january] = [monthText(first.day, language), monthText(second.day, language)];
   return (
-    <section ref={root} className="hero" data-state={state} aria-labelledby="hero-title" style={{ "--sharp": 0 } as CSSProperties}>
+    <section ref={root} className="hero" data-state={state} aria-labelledby="hero-title" style={{ "--sharp": 0, "--score": 0 } as CSSProperties}>
       {intake.field}
       <div
         ref={stage}
         className="hero-stage"
         onPointerDown={(event) => {
-          if (free && event.pointerType !== "touch") grab(event, "move");
+          if (free) grab(event, "move");
         }}
         onPointerMove={grip.move.onPointerMove}
         onPointerUp={grip.move.onPointerUp}
@@ -449,15 +469,20 @@ export function Hero() {
         <p className="unseen" id={hint}>
           {t("Arrow keys move it, comma and full stop turn it, plus and minus change its size. With Shift the steps are larger.")}
         </p>
-        <p className="console-hint">
-          {missing
-            ? t("The sample photos did not load. You can still line up your own.")
-            : state === "searching"
-              ? t("Trying every turn and size: {percent} %", { percent: Math.round(progress * 100) })
+        {missing || state === "searching" || matched ? (
+          <p className="console-hint">
+            {missing
+              ? t("The sample photos did not load. You can still line up your own.")
               : matched
                 ? t("They match. Pull the line to go from {first} to {second}.", { first: july, second: january })
-                : t("Drag the red photo until both are one. Pull the knob on its ring to turn it.")}
-        </p>
+                : t("Trying every turn and size: {percent} %", { percent: Math.round(progress * 100) })}
+          </p>
+        ) : (
+          <>
+            <p className="console-hint for-mouse">{t("Drag the red photo until both are one. Pull the knob on its ring to turn it.")}</p>
+            <p className="console-hint for-touch">{t("Drag the red ring onto the other one. Two fingers turn and resize the photo.")}</p>
+          </>
+        )}
         <div className="console-actions">
           {matched ? (
             <>

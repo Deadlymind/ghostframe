@@ -1,3 +1,4 @@
+import { DesignNote } from "@/design/DesignSwitch";
 import { Title } from "@/ui/Title";
 import { pageMetadata } from "../product";
 import { ClearWork } from "./ClearWork";
@@ -41,7 +42,8 @@ export default function Page() {
         <div>
           <h2>What this site loads</h2>
           <div className="answer">
-            <p>Its own pages, typeface and sample photos, all from the same address. There are no cookies, no advertising and nothing that follows you. As with every website, the company that hosts it sees that a page was requested.</p>
+            <p>Its own pages, typeface and sample photos, all from the same address. There is no advertising and nothing that follows you. As with every website, the company that hosts it sees that a page was requested.</p>
+            <DesignNote />
           </div>
         </div>
       </div>

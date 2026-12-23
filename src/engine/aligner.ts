@@ -54,6 +54,7 @@ export class Aligner {
     c.imageSmoothingQuality = "high";
     c.drawImage(image, 0, 0, width, height);
     const { data } = c.getImageData(0, 0, width, height);
+    canvas.width = 0;
     const learned = this.ask({ what: "learn", key, width, height, data, size: { width: size.width, height: size.height }, quick }, [data.buffer]);
     this.known.set(key, learned);
     learned.catch(() => this.known.delete(key));
@@ -62,10 +63,18 @@ export class Aligner {
   forget(key: string): void {
     if (this.known.delete(key)) this.ask({ what: "forget", key }).catch(() => undefined);
   }
+  /** Forgets all photos but these. Each of them takes a few megabytes. */
+  only(...keys: string[]): void {
+    for (const key of [...this.known.keys()]) if (!keys.includes(key)) this.forget(key);
+  }
 
   /** "map" also returns everything that was tried; "quick" is for the live camera. */
   async align(first: string, second: string, how: "usual" | "quick" | "map" = "usual", progress?: Report): Promise<Aligned> {
     return (await this.ask({ what: "align", first, second, how }, [], progress)) as Aligned;
+  }
+  /** Finds the best placement close to one that somebody has chosen by hand. */
+  async settle(first: string, second: string, place: Place, progress?: Report): Promise<Aligned> {
+    return (await this.ask({ what: "settle", first, second, place }, [], progress)) as Aligned;
   }
   async light(first: string, second: string, place: Place): Promise<Light | null> {
     return (await this.ask({ what: "light", first, second, place })) as Light | null;

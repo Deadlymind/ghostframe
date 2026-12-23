@@ -1,13 +1,13 @@
 "use client";
 // How well the chosen photo fits, and everything that moves it.
-import { ChevronLeft, ChevronRight, Clapperboard, Images, Magnet, Pin, RotateCcw, ScanSearch, Square, Trash2 } from "lucide-react";
+import { ChevronLeft, ChevronRight, Clapperboard, Eye, Images, Magnet, Pin, RotateCcw, ScanSearch, Square, Trash2 } from "lucide-react";
 import { type CSSProperties, useId } from "react";
-import { onto, type Place, still } from "@/engine/geometry";
+import { apart, onto, type Place, still } from "@/engine/geometry";
 import { changePhoto } from "@/engine/project";
 import { plural, t } from "@/i18n";
 import { useLocale } from "@/use-locale";
 import { Value } from "@/ui/Value";
-import type { Work } from "./useWork";
+import { close, type Work } from "./useWork";
 
 /** The number everything turns around, as large as on the home page. */
 export function Console({ work, onAdd, onResult }: { work: Work; onAdd: () => void; onResult: () => void }) {
@@ -17,15 +17,18 @@ export function Console({ work, onAdd, onResult }: { work: Work; onAdd: () => vo
   const state = stateOf(selected);
   const score = selected && measure && photo ? Math.round(measure(photo.place)) : null;
   const others = project.photos.length - 1;
+  /** Only the best of several places that fit about equally well. */
+  const guessed = (state === "manual" || state === "unsure") && !!photo?.guess && apart(photo.guess, photo.place) < close;
+  const onlyGuess = t("This is only the best guess. If it does not fit, move the photo by hand.");
   const waiting = project.photos.filter((_, index) => stateOf(index) === "waiting").length;
   const verdict = {
     first: others ? t("The first photo stays where it is. The others are lined up with it.") : t("This is the first photo. Add a second one of the same place."),
     placed: t("In place. This is its best match."),
     moved: t("The best match is somewhere else."),
-    manual: t("Moved by hand."),
+    manual: guessed ? onlyGuess : t("Moved by hand."),
     waiting: t("Not lined up yet."),
     looking: t("Looking for its place."),
-    unsure: t("Not sure. No position fits clearly better than all others. Move this photo by hand."),
+    unsure: guessed ? onlyGuess : t("Not sure. No position fits clearly better than all others. Move this photo by hand."),
   }[state];
   const percent = Math.round((busy?.done ?? 0) * 100);
   const aligning = busy?.what === "aligning";
@@ -60,7 +63,17 @@ export function Console({ work, onAdd, onResult }: { work: Work; onAdd: () => vo
           <Magnet size={19} strokeWidth={2} aria-hidden="true" />
           Snap to the best match
         </button>
-      ) : state === "unsure" ? null : (
+      ) : state === "unsure" && photo?.guess && !guessed ? (
+        <button type="button" className="btn wide" disabled={!!busy} onClick={() => photo.guess && work.drop(photo.id, photo.guess)}>
+          <Eye size={19} strokeWidth={2} aria-hidden="true" />
+          Show the best guess
+        </button>
+      ) : state === "manual" && photo && !guessed ? (
+        <button type="button" className="btn wide" disabled={!!busy} onClick={() => void align.here(photo.id)}>
+          <Magnet size={19} strokeWidth={2} aria-hidden="true" />
+          Snap to the closest match
+        </button>
+      ) : (
         <button type="button" className="btn wide" onClick={onResult}>
           <Clapperboard size={19} strokeWidth={2} aria-hidden="true" />
           See the result
@@ -132,7 +145,10 @@ export function AlignPanel({ work }: { work: Work }) {
           <input id={`${id}-day`} type="date" min="1826-01-01" max="9999-12-31" value={photo.day} onChange={(event) => change((now) => changePhoto(now, photo.id, { day: event.target.value }), `day ${photo.id}`)} />
         </div>
         <p className="aside" data-user-content="">
-          <span translate="no">{photo.name}</span>, {photo.width} × {photo.height}
+          <bdi translate="no">{photo.name}</bdi>,{" "}
+          <span dir="ltr">
+            {photo.width} × {photo.height}
+          </span>
         </p>
         <div className="group-row">
           {last > 0 && (

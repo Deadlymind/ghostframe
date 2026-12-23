@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Geologica } from "next/font/google";
+import { DesignArrives } from "@/design/arrive";
 import { Arrive } from "@/kit/Arrive";
 import { Shell } from "./chrome";
 import { LanguageRuntime } from "./language";
@@ -29,6 +30,9 @@ export const viewport: Viewport = {
 export default function Layout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" className={geologica.variable} suppressHydrationWarning>
+      <head>
+        <DesignArrives here="new" />
+      </head>
       <body>
         <Arrive />
         <Shell>{children}</Shell>

@@ -90,43 +90,68 @@ describe("the day a photo was taken", () => {
 
 describe("MP4", () => {
   type Box = { name: string; at: number; size: number };
-  const boxes = (view: DataView, from: number, to: number): Box[] => {
-    const list: Box[] = [];
-    for (let at = from; at < to; ) {
-      const size = view.getUint32(at);
-      list.push({ name: String.fromCharCode(...[4, 5, 6, 7].map((index) => view.getUint8(at + index))), at, size });
-      expect(size).toBeGreaterThanOrEqual(8);
-      at += size;
-    }
-    return list;
-  };
-  it("knows where every picture lies and how long the video is", async () => {
-    const shots = [5, 3, 4].map((length, index) => ({ data: new Uint8Array(length).fill(index + 1), key: index === 0 }));
-    const film = mux({ width: 640, height: 360, rate: 30, setup: new Uint8Array([1, 100, 0, 31]), colours: [1, 1, 1, false], shots });
+  const holders = ["moov", "trak", "edts", "mdia", "minf", "stbl"];
+  /** Pictures of these many bytes, each filled with its own number. */
+  const read = async (shots: { length: number; at?: number }[]) => {
+    const film = mux({
+      width: 640,
+      height: 360,
+      rate: 30,
+      setup: new Uint8Array([1, 100, 0, 31]),
+      colours: [1, 1, 1, false],
+      shots: shots.map(({ length, at }, index) => ({ data: new Uint8Array(length).fill(index + 1), key: index === 0, at })),
+    });
     const view = new DataView(await film.arrayBuffer());
-    const top = boxes(view, 0, view.byteLength);
-    expect(top.map(({ name }) => name)).toEqual(["ftyp", "moov", "mdat"]);
-    const find = (path: string[]): Box => {
+    const boxes = (start: number, end: number): Box[] => {
+      const list: Box[] = [];
+      for (let at = start; at < end; ) {
+        const size = view.getUint32(at);
+        list.push({ name: String.fromCharCode(...[4, 5, 6, 7].map((index) => view.getUint8(at + index))), at, size });
+        expect(size).toBeGreaterThanOrEqual(8);
+        at += size;
+      }
+      return list;
+    };
+    const top = boxes(0, view.byteLength);
+    const find = (...path: string[]): number | undefined => {
       let list = top;
       let found: Box | undefined;
       for (const name of path) {
         found = list.find((one) => one.name === name);
-        if (!found) throw new Error(`No ${name}`);
-        list = ["moov", "trak", "mdia", "minf", "stbl"].includes(name) ? boxes(view, found.at + 8, found.at + found.size) : [];
+        list = found && holders.includes(name) ? boxes(found.at + 8, found.at + found.size) : [];
       }
-      return found as Box;
+      return found?.at;
     };
-    const head = find(["moov", "mvhd"]);
+    const number = (path: string[], away: number) => view.getUint32((find(...path) ?? Number.NaN) + away);
+    return { view, top, find, number };
+  };
+  const stbl = ["moov", "trak", "mdia", "minf", "stbl"];
+
+  it("knows where every picture lies and how long the video is", async () => {
+    const { view, top, find, number } = await read([{ length: 5 }, { length: 3 }, { length: 4 }]);
+    expect(top.map(({ name }) => name)).toEqual(["ftyp", "moov", "mdat"]);
     // Three pictures at 30 a second are a tenth of a second.
-    expect(view.getUint32(head.at + 24) / view.getUint32(head.at + 20)).toBeCloseTo(0.1, 6);
-    const stbl = ["moov", "trak", "mdia", "minf", "stbl"];
-    const sizes = find([...stbl, "stsz"]);
-    expect([0, 1, 2].map((index) => view.getUint32(sizes.at + 20 + index * 4))).toEqual([5, 3, 4]);
-    const start = view.getUint32(find([...stbl, "stco"]).at + 16);
+    expect(number(["moov", "mvhd"], 24) / number(["moov", "mvhd"], 20)).toBeCloseTo(0.1, 6);
+    expect([0, 1, 2].map((index) => number([...stbl, "stsz"], 20 + index * 4))).toEqual([5, 3, 4]);
+    const start = number([...stbl, "stco"], 16);
     expect(start).toBe(top[2].at + 8);
     expect(view.getUint8(start)).toBe(1);
     expect(view.getUint8(start + 5)).toBe(2);
-    expect(view.getUint32(find([...stbl, "stss"]).at + 16)).toBe(1);
+    expect(number([...stbl, "stss"], 16)).toBe(1);
+    // They come in their order, so nothing has to say so.
+    expect(find(...stbl, "ctts")).toBeUndefined();
+    expect(find("moov", "trak", "edts")).toBeUndefined();
+  });
+  it("shows pictures in their order when the encoder hands them over in another one", async () => {
+    // Some encoders finish the fourth picture first, because the two before it are drawn from it.
+    const order = [0, 3, 1, 2];
+    const { number } = await read(order.map((at) => ({ length: 2, at })));
+    const tick = number([...stbl, "stts"], 20);
+    const waits = order.map((_, index) => number([...stbl, "ctts"], 20 + index * 8));
+    const begins = number(["moov", "trak", "edts", "elst"], 20);
+    expect(order.map((_, index) => (index * tick + waits[index] - begins) / tick)).toEqual(order);
+    // Nothing is shown before it has been read.
+    expect(Math.min(...waits)).toBeGreaterThanOrEqual(0);
   });
 });
 

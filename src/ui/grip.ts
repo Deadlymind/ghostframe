@@ -19,6 +19,8 @@ type Grip = {
 export function useGrip(grip: Grip) {
   const down = useRef(new Map<number, Spot>());
   const start = useRef<Start | null>(null);
+  /** Where the photo lay before anybody touched it. */
+  const origin = useRef<Place | null>(null);
   const again = (part: Start["part"]) => {
     start.current = { place: grip.place(), pivot: grip.pivot(), from: new Map(down.current), part };
   };
@@ -26,7 +28,10 @@ export function useGrip(grip: Grip) {
   const press = (event: PointerEvent, part: Start["part"]) => {
     if (event.button > 0) return;
     event.currentTarget.setPointerCapture(event.pointerId);
-    if (!down.current.size) grip.begin?.();
+    if (!down.current.size) {
+      grip.begin?.();
+      origin.current = grip.place();
+    }
     down.current.set(event.pointerId, grip.spot(event.clientX, event.clientY));
     again(part);
   };
@@ -55,7 +60,15 @@ export function useGrip(grip: Grip) {
       grip.end();
     }
   };
-  const handlers = (part: Start["part"]) => ({ onPointerDown: (event: PointerEvent) => press(event, part), onPointerMove: move, onPointerUp: release, onPointerCancel: release });
+  /** The browser took the gesture for itself, to scroll the page. So nobody wanted to move the photo. */
+  const forgo = (event: PointerEvent) => {
+    if (!down.current.has(event.pointerId)) return;
+    down.current.clear();
+    start.current = null;
+    if (origin.current) grip.change(origin.current);
+    grip.end();
+  };
+  const handlers = (part: Start["part"]) => ({ onPointerDown: (event: PointerEvent) => press(event, part), onPointerMove: move, onPointerUp: release, onPointerCancel: forgo });
   return { move: handlers("move"), turn: handlers("turn"), held: () => down.current.size > 0 };
 }
 

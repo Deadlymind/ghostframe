@@ -1,10 +1,10 @@
 "use client";
 // The enlarger table: picture, tools beside it, film below, panel at the end.
-import { Camera as CameraIcon, FileUp, Images, Square } from "lucide-react";
+import { Camera as CameraIcon, FileUp, Images, Square, TriangleAlert } from "lucide-react";
 import { type KeyboardEvent, useCallback, useEffect, useId, useRef, useState } from "react";
 import { type Spot, upright } from "@/engine/geometry";
 import { accepted } from "@/engine/shelf";
-import { plural, t } from "@/i18n";
+import { plural, rtl, t } from "@/i18n";
 import { SendMenu, toast, useCommands, useIntake } from "@/kit";
 import { fileOf, sizeOf } from "@/output/make";
 import { secondsText } from "@/output/words";
@@ -50,7 +50,8 @@ export function Editor() {
   const work = useWork((count) =>
     toast.success(plural(count, "{count} photo is in place.", "{count} photos are in place."), {
       id: "aligned",
-      action: tab === "output" ? undefined : { label: t("See the result"), onClick: () => show("output") },
+      // On a narrow screen the same button stands right below the picture, and a small message does not cover the tools.
+      action: tab === "output" || window.innerWidth < 1024 ? undefined : { label: t("See the result"), onClick: () => show("output") },
     }),
   );
   const { doc, project, settled, selected, select, stateOf } = work;
@@ -80,6 +81,14 @@ export function Editor() {
     window.addEventListener("beforeunload", leave);
     return () => window.removeEventListener("beforeunload", leave);
   }, [alarm, saveProject]);
+  // Photos are still on their way into the storage of this device.
+  const hurried = work.writing || work.busy?.what === "reading";
+  useEffect(() => {
+    if (!hurried) return;
+    const leave = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener("beforeunload", leave);
+    return () => window.removeEventListener("beforeunload", leave);
+  }, [hurried]);
   const table = tab === "align";
   const second = table && selected > 0;
   const photosGroup = t("Photos");
@@ -132,10 +141,10 @@ export function Editor() {
           <Strip project={settled} shelf={work.shelf} selected={selected} states={states} done={work.busy?.done ?? null} high={high} onSelect={select} onMove={work.move} onRemove={work.remove} onSort={work.sort} onAdd={intake.pick} onCamera={openCamera} />
           <Panel work={work} tab={tab} setTab={show} saving={saving} levelling={levelling} onLevel={() => setLevelling((before) => !before)} onAdd={intake.pick} />
         </>
-      ) : work.ready ? (
+      ) : work.ready && work.busy?.what !== "reading" ? (
         <Empty work={work} onAdd={intake.pick} onCamera={openCamera} />
       ) : (
-        <Opening />
+        <Opening done={work.ready ? work.busy?.done : undefined} />
       )}
       {camera && <Camera work={work} onClose={() => setCamera(false)} onPhoto={(file) => work.take([file])} onAdd={intake.pick} />}
     </div>
@@ -146,6 +155,8 @@ type PanelProps = { work: Work; tab: Tab; setTab: (tab: Tab) => void; saving: Sa
 
 function Panel({ work, tab, setTab, saving, levelling, onLevel, onAdd }: PanelProps) {
   const id = useId();
+  const states = work.settled.photos.map((_, index) => work.stateOf(index));
+  const open = states.flatMap((state, index) => (state === "waiting" || state === "unsure" ? [index] : []));
   const body = useRef<HTMLDivElement>(null);
   const turn = (event: KeyboardEvent) => {
     if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
@@ -186,18 +197,30 @@ function Panel({ work, tab, setTab, saving, levelling, onLevel, onAdd }: PanelPr
           <OutputPanel work={work} levelling={levelling} onLevel={onLevel} />
         )}
       </div>
-      <Foot work={work} saving={saving} main={tab === "output" || (work.settled.photos.length > 1 && work.settled.photos.every((_, index) => work.stateOf(index) !== "waiting"))} />
+      <Foot
+        work={work}
+        saving={saving}
+        main={tab === "output" || (states.length > 1 && !open.length)}
+        // Before anybody has asked for it, the button above says the same.
+        open={tab === "output" || states.includes("unsure") ? open.length : 0}
+        onOpen={() => {
+          setTab("align");
+          work.select(open.find((index) => states[index] === "unsure") ?? open[0]);
+        }}
+      />
     </aside>
   );
 }
 
 /** Always in the same place: what will be saved, and the button that does it. */
-function Foot({ work, saving, main }: { work: Work; saving: Saving; main: boolean }) {
+function Foot({ work, saving, main, open, onOpen }: { work: Work; saving: Saving; main: boolean; open: number; onOpen: () => void }) {
   const language = useLocale();
   const { project } = work;
   const { kind, seconds } = project.output;
   const { width, height } = sizeOf(project);
-  const pixels = { width: width.toLocaleString(language), height: height.toLocaleString(language) };
+  // From right to left, the two numbers would change places.
+  const [from, to] = rtl() ? ["\u2066", "\u2069"] : ["", ""];
+  const pixels = { width: `${from}${width.toLocaleString(language)}`, height: `${height.toLocaleString(language)}${to}` };
   const facts =
     kind === "video"
       ? t("{width} × {height} pixels, {time}", { ...pixels, time: secondsText(seconds, language) })
@@ -226,19 +249,25 @@ function Foot({ work, saving, main }: { work: Work; saving: Saving; main: boolea
           </button>
         </>
       )}
+      {open > 0 && (
+        <button type="button" className="foot-open" onClick={onOpen}>
+          <TriangleAlert size={16} strokeWidth={2.2} aria-hidden="true" />
+          {plural(open, "{count} photo is not in place yet.", "{count} photos are not in place yet.")}
+        </button>
+      )}
       <p className="foot-facts figures">{facts}</p>
     </div>
   );
 }
 
 /** Before the photos are there. This is also what the page shows without scripts. */
-function Opening() {
+function Opening({ done }: { done?: number }) {
   return (
     <>
       <div className="tools" />
       <div className="table table-opening">
         <RingMark kind="first" />
-        <p role="status">Opening your photos</p>
+        <p role="status">{done === undefined ? "Opening your photos" : t("Opening photos: {percent} %", { percent: Math.round(done * 100) })}</p>
       </div>
       <Film className="strip">
         <div className="strip-frames strip-blank" aria-hidden="true">

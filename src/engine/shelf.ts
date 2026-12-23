@@ -3,6 +3,7 @@
 // so a roll of 36 photos fits on a phone. Full sizes are decoded when a file is
 // made, and let go again.
 
+import { picture } from "@/kit";
 import { dayInName, dayTaken } from "./exif";
 import type { Size } from "./geometry";
 import { type Colour, levels, type Levels, tint, trace } from "./ink";
@@ -27,30 +28,41 @@ export function sheetOf(width: number, height: number): HTMLCanvasElement {
   return canvas;
 }
 
-/** A smaller copy. Halving step by step keeps fine lines from flickering. */
+/** Gives the memory back at once. Browsers on phones otherwise wait until there is none left. */
+function release(canvas: HTMLCanvasElement): void {
+  canvas.width = 0;
+  canvas.height = 0;
+}
+
+/** A smaller copy. Halving step by step keeps fine lines from flickering. Where a picture is transparent, there is white paper behind it. */
 export function reduce(image: CanvasImageSource, { width, height }: Size, longest: number): HTMLCanvasElement {
   const scale = Math.min(1, longest / Math.max(width, height));
-  let from = image;
+  let from: HTMLCanvasElement | undefined;
   let [w, h] = [width, height];
-  while (w * 0.5 > width * scale * 1.2) {
-    const half = sheetOf(w / 2, h / 2);
-    const c = pen(half);
+  const copy = (across: number, down: number): HTMLCanvasElement => {
+    const out = sheetOf(across, down);
+    const c = pen(out);
+    c.fillStyle = "#fff";
+    c.fillRect(0, 0, out.width, out.height);
     c.imageSmoothingQuality = "high";
-    c.drawImage(from, 0, 0, half.width, half.height);
-    from = half;
+    c.drawImage(from ?? image, 0, 0, out.width, out.height);
+    if (from) release(from);
+    from = out;
+    return out;
+  };
+  while (w * 0.5 > width * scale * 1.2) {
+    const half = copy(w / 2, h / 2);
     [w, h] = [half.width, half.height];
   }
-  const out = sheetOf(width * scale, height * scale);
-  const c = pen(out);
-  c.imageSmoothingQuality = "high";
-  c.drawImage(from, 0, 0, out.width, out.height);
-  return out;
+  return copy(width * scale, height * scale);
 }
 
 export async function toBlob(canvas: HTMLCanvasElement, type: "image/jpeg" | "image/png" | "image/webp", quality = 0.93): Promise<Blob> {
-  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, type, quality));
-  if (!blob?.size) throw new PhotoError("The browser could not make the picture. Try a smaller size.");
-  return blob;
+  try {
+    return await picture(canvas, type, quality);
+  } catch {
+    throw new PhotoError("The browser could not make the picture. Try a smaller size.");
+  }
 }
 
 /** The same picture in another light. */
@@ -105,13 +117,24 @@ export async function open(file: File, view: number): Promise<Arrival> {
     const { width, height } = image;
     if (Math.max(width, height) <= largest && !/hei[cf]/.test(kind)) return { blob: file, size: { width, height }, day, view: reduce(image, { width, height }, view) };
     const smaller = reduce(image, { width, height }, largest);
-    return { blob: await toBlob(smaller, "image/jpeg"), size: { width: smaller.width, height: smaller.height }, day, view: reduce(smaller, smaller, view) };
+    const size = { width: smaller.width, height: smaller.height };
+    try {
+      return { blob: await toBlob(smaller, "image/jpeg"), size, day, view: reduce(smaller, size, view) };
+    } finally {
+      release(smaller);
+    }
   } finally {
     image.close();
   }
 }
 
-type Item = { blob: Blob; size: Size; view: HTMLCanvasElement; small?: HTMLCanvasElement };
+type Item = { blob: Blob; size: Size; view: HTMLCanvasElement; small?: HTMLCanvasElement; lit?: { key: string; canvas: HTMLCanvasElement } };
+/** The longer side of a photo on the film strip. */
+export const small = 320;
+/** So many tinted or relit copies stay. The table needs three at a time, and going back and forth between a few photos should not wait. */
+const handful = 9;
+/** Two photos melt into each other while the next one is on its way. */
+const atWork = 3;
 
 export class Shelf {
   /** The longer side of the copies on screen. */
@@ -148,13 +171,14 @@ export class Shelf {
     for (const map of [this.made, this.sharp]) for (const key of map.keys()) if (key.startsWith(`${id} `)) map.delete(key);
   }
 
-  private keep(key: string, most: number, make: () => HTMLCanvasElement): HTMLCanvasElement {
+  private keep(key: string, make: () => HTMLCanvasElement): HTMLCanvasElement {
     const found = this.made.get(key) ?? make();
     this.made.delete(key);
     this.made.set(key, found);
-    for (const old of this.made.keys()) {
-      if (this.made.size <= most) break;
+    for (const [old, canvas] of this.made) {
+      if (this.made.size <= handful) break;
       this.made.delete(old);
+      release(canvas);
     }
     return found;
   }
@@ -163,18 +187,24 @@ export class Shelf {
   view(id: string, light: Light | null = null, strength = 0): HTMLCanvasElement | undefined {
     const item = this.items.get(id);
     if (!item || !changes(light) || strength <= 0) return item?.view;
-    return this.keep(`${id} view ${light.red.toFixed(3)} ${light.green.toFixed(3)} ${light.blue.toFixed(3)} ${strength}`, this.items.size + 14, () => relit(item.view, light, strength));
+    return this.keep(`${id} view ${light.red.toFixed(3)} ${light.green.toFixed(3)} ${light.blue.toFixed(3)} ${strength}`, () => relit(item.view, light, strength));
   }
-  /** For the film strip. */
+  /** For the film strip, and wherever many photos are seen at once. */
   small(id: string, light: Light | null = null, strength = 0): HTMLCanvasElement | undefined {
     const item = this.items.get(id);
     if (!item) return undefined;
-    item.small ??= reduce(item.view, item.view, 320);
-    return relit(item.small, light, strength);
+    item.small ??= reduce(item.view, item.view, small);
+    if (!changes(light) || strength <= 0) return item.small;
+    const key = `${light.red.toFixed(3)} ${light.green.toFixed(3)} ${light.blue.toFixed(3)} ${strength}`;
+    if (item.lit?.key !== key) {
+      if (item.lit) release(item.lit.canvas);
+      item.lit = { key, canvas: relit(item.small, light, strength) };
+    }
+    return item.lit.canvas;
   }
   ink(id: string, ink: Ink): HTMLCanvasElement | undefined {
     const item = this.items.get(id);
-    return item && this.keep(`${id} ink ${ink.colour} ${ink.light} ${!!ink.lines}`, this.items.size + 14, () => inked(item.view, item.view, ink));
+    return item && this.keep(`${id} ink ${ink.colour} ${ink.light} ${!!ink.lines}`, () => inked(item.view, item.view, ink));
   }
 
   /** Large enough for a file: decoded now, and forgotten soon. */
@@ -187,20 +217,22 @@ export class Shelf {
       decode(item.blob).then((image) => {
         const copy = reduce(image, { width: image.width, height: image.height }, longest);
         image.close();
-        return relit(copy, light, strength);
+        const lit = relit(copy, light, strength);
+        if (lit !== copy) release(copy);
+        return lit;
       });
     this.sharp.delete(key);
     this.sharp.set(key, found);
     found.catch(() => this.sharp.delete(key));
-    // Two photos melt into each other while the next one is on its way.
-    for (const old of this.sharp.keys()) {
-      if (this.sharp.size <= 3) break;
-      this.sharp.delete(old);
-    }
+    this.rest(atWork);
     return found;
   }
-  /** Lets go of the large copies. */
-  rest(): void {
-    this.sharp.clear();
+  /** Lets go of the large copies, except the newest ones. */
+  rest(most = 0): void {
+    for (const [old, copy] of this.sharp) {
+      if (this.sharp.size <= most) break;
+      this.sharp.delete(old);
+      copy.then(release, () => undefined);
+    }
   }
 }

@@ -4,6 +4,7 @@ import { LampCeiling, Menu, X } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { ThemeProvider, useTheme } from "next-themes";
 import { useRef } from "react";
+import { DesignSwitch } from "@/design/DesignSwitch";
 import { Kit, LoadoutButton } from "@/kit";
 import { LanguageMenu } from "./language";
 import { pages, product } from "./product";
@@ -25,11 +26,12 @@ function Frame({ children }: { children: React.ReactNode }) {
       </a>
       <header className="top">
         <a href="/" translate="no" className="brand">
-          <img src="/icon.svg" alt="" width={32} height={32} />
+          <img src="/kit/icons/ghostframe.svg" alt="" width={32} height={32} />
           {product.name}
         </a>
         <nav className="top-pages">{links.slice(1)}</nav>
         <div className="top-actions">
+          <DesignSwitch here="new" />
           <LanguageMenu />
           <button type="button" className="icon-button lamp" onClick={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}>
             <LampCeiling size={21} strokeWidth={1.9} aria-hidden="true" />
@@ -64,6 +66,7 @@ function Frame({ children }: { children: React.ReactNode }) {
           <X size={22} strokeWidth={1.9} aria-hidden="true" />
         </button>
         <nav>{links}</nav>
+        <DesignSwitch here="new" row className="menu-design" />
       </dialog>
     </>
   );

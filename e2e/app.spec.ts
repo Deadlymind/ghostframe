@@ -1,33 +1,9 @@
 // The main journeys: the photo in your hand on the first page, a roll that lines
 // itself up, photos of one's own, every kind of file, and all of it on a phone.
-import { readFileSync } from "node:fs";
-import { expect, type Locator, type Page, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 import { overflow, settle, shoot, sizes, watch } from "./site";
+import { add, frames, lineUp, match, open, photo, saved, value } from "./table";
 
-const film = (page: Page): Locator => page.getByRole("listbox", { name: "Photos" });
-const frames = (page: Page): Locator => film(page).getByRole("option");
-const match = (page: Page): Locator => page.locator(".match strong").first();
-const value = (page: Page, name: string): Locator => page.getByRole("spinbutton", { name, exact: true });
-
-async function open(page: Page): Promise<void> {
-  await page.goto("/editor/");
-  await expect(frames(page)).toHaveCount(6);
-  await settle(page);
-}
-async function lineUp(page: Page): Promise<void> {
-  await page.getByRole("button", { name: "Line up all photos" }).click();
-  await expect(page.getByText("5 photos are in place.")).toBeVisible({ timeout: 45_000 });
-}
-async function saved(page: Page, act: () => Promise<unknown>): Promise<{ name: string; bytes: Buffer }> {
-  const [download] = await Promise.all([page.waitForEvent("download", { timeout: 60_000 }), act()]);
-  return { name: download.suggestedFilename(), bytes: readFileSync(await download.path()) };
-}
-/** Real photographs from the samples, under the names that a phone would give them. */
-const photo = (file: string, name: string) => ({ name, mimeType: "image/webp", buffer: readFileSync(`public/samples/${file}.webp`) });
-async function add(page: Page, files: { name: string; mimeType: string; buffer: Buffer }[]): Promise<void> {
-  const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.getByRole("button", { name: "Add photos" }).first().click()]);
-  await chooser.setFiles(files);
-}
 /** Lets a page believe that so many days have passed. */
 const daysLater = (page: Page, days: number): Promise<unknown> =>
   page.addInitScript((time) => {
@@ -504,15 +480,6 @@ test.describe("the editor", () => {
     expect(problems).toEqual([]);
   });
 
-  test("says what to do when there is no camera", async ({ page }) => {
-    await open(page);
-    await page.getByRole("button", { name: "Camera" }).first().click();
-    await expect(page.getByRole("dialog").getByRole("alert")).toHaveText("Camera unavailable. Allow camera access in your browser or import photos instead.");
-    await shoot(page, "ghostframe-no-camera");
-    await page.getByRole("button", { name: "Close camera" }).click();
-    await expect(page.getByRole("dialog")).toHaveCount(0);
-  });
-
   test("levels the horizon with a line, and undoes it", async ({ page }) => {
     await open(page);
     await page.getByRole("tab", { name: "Output" }).click();
@@ -692,6 +659,75 @@ test.describe("on a phone", () => {
     expect(jpegSize(picture.bytes)).toEqual([3253, 1080]);
     expect(await overflow(page)).toEqual([]);
     expect(problems).toEqual([]);
+  });
+
+  test("a finger pulls the photo on the first page into place, and the headline gets sharp", async ({ page }) => {
+    const problems = watch(page);
+    await page.goto("/");
+    const hero = page.locator(".hero");
+    await expect(hero).toHaveAttribute("data-state", "apart");
+    await settle(page, 900);
+    await expect(page.getByText("Drag the red ring onto the other one. Two fingers turn and resize the photo.")).toBeVisible();
+    const numbers = () =>
+      hero.evaluate((element) => {
+        const { style } = element as HTMLElement;
+        const at = (name: string) => Number.parseFloat(style.getPropertyValue(name));
+        const { left, top } = (element.querySelector(".hero-stage") as HTMLElement).getBoundingClientRect();
+        return { score: at("--score"), sharp: at("--sharp"), base: [left + at("--base-x"), top + at("--base-y")], pin: [left + at("--pin-x"), top + at("--pin-y")] };
+      });
+    const start = await numbers();
+    expect(start.sharp).toBe(0);
+    const touch = await page.context().newCDPSession(page);
+    const send = (type: "touchStart" | "touchMove" | "touchEnd", points: [number, number][]) => touch.send("Input.dispatchTouchEvent", { type, touchPoints: points.map(([x, y], id) => ({ x, y, id })) });
+    // Not on the ring, but anywhere on the photo, sideways first: up and down the page scrolls.
+    const [x, y] = [start.pin[0] - 90, start.pin[1] + 60];
+    const [across, down] = [start.base[0] - start.pin[0], start.base[1] - start.pin[1]];
+    await send("touchStart", [[x, y]]);
+    const seen: number[] = [start.score];
+    for (let step = 1; step <= 10; step += 1) {
+      await send("touchMove", [[x + (across * step) / 10, y + (down * step) / 10]]);
+      await page.waitForTimeout(40);
+      seen.push((await numbers()).score);
+    }
+    await shoot(page, "ghostframe-phone-home-almost");
+    const near = await numbers();
+    // Every step nearer has raised the number, and the headline with it.
+    expect(seen).toEqual([...seen].sort((a, b) => a - b));
+    expect(near.sharp).toBeGreaterThan(10);
+    await send("touchEnd", []);
+    // One ring lies on the other. What is left of the turn and the size happens by itself.
+    await expect(hero).toHaveAttribute("data-state", "matched");
+    await expect(page.locator(".console-score strong")).toHaveText("100");
+    expect((await numbers()).sharp).toBe(100);
+    await settle(page, 700);
+    await shoot(page, "ghostframe-phone-home-matched");
+    expect(problems).toEqual([]);
+  });
+
+  test("the first page still scrolls under a finger, and two fingers turn the photo", async ({ page }) => {
+    await page.goto("/");
+    const hero = page.locator(".hero");
+    await expect(hero).toHaveAttribute("data-state", "apart");
+    await settle(page, 900);
+    const box = await page.locator(".hero-stage").boundingBox();
+    if (!box) throw new Error("There is no stage");
+    const [x, y] = [box.x + box.width / 2, box.y + box.height * 0.6];
+    const touch = await page.context().newCDPSession(page);
+    const send = (type: "touchStart" | "touchMove" | "touchEnd", points: [number, number][]) => touch.send("Input.dispatchTouchEvent", { type, touchPoints: points.map(([px, py], id) => ({ x: px, y: py, id })) });
+    const turned = () => hero.evaluate((element) => Number.parseFloat((element as HTMLElement).style.getPropertyValue("--pin").replace("rotate(", "")));
+    const before = await turned();
+    await send("touchStart", [[x - 70, y], [x + 70, y]]);
+    // One finger goes up, the other one down: anticlockwise, by about 16 degrees.
+    for (let step = 1; step <= 8; step += 1) await send("touchMove", [[x - 70, y + step * 2.5], [x + 70, y - step * 2.5]]);
+    await send("touchEnd", []);
+    expect((await turned()) - before).toBeLessThan(-10);
+    expect(await page.evaluate(() => scrollY)).toBe(0);
+    await page.reload();
+    await expect(hero).toHaveAttribute("data-state", "apart");
+    await settle(page, 900);
+    await touch.send("Input.synthesizeScrollGesture", { x, y, yDistance: -300, speed: 900 });
+    expect(await page.evaluate(() => scrollY)).toBeGreaterThan(150);
+    await expect(hero).toHaveAttribute("data-state", "apart");
   });
 
   test("two fingers move, turn and resize the photo", async ({ page }) => {

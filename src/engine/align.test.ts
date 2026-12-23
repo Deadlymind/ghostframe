@@ -2,11 +2,11 @@
 import { describe, expect, it, vi } from "vitest";
 import { elsewhere, months, roll } from "../../scripts/samples/roll";
 import { type Hold, photograph, type Shot } from "../../scripts/samples/scene";
-import { align, everything, nearby, search, study } from "./align";
+import { align, everything, nearby, search, settle, study } from "./align";
 import { luma } from "./features";
 import { apart, inverse, type Place, still } from "./geometry";
 import { tried as shown } from "../home/tried";
-import { gauge, meter } from "./score";
+import { scoreOf } from "./score";
 import { matchLight, relight } from "./tone";
 
 // Drawing the scenes takes longer than finding out where they lie.
@@ -142,17 +142,60 @@ it("would find the maps that the home page shows at first", () => {
   }
 });
 
-it("scores a photo higher the closer it is", () => {
-  const measure = (month: number) => {
-    const { data } = pixels({ month });
-    return meter(luma(data, size.width, size.height), size);
-  };
-  const score = gauge(measure(6), measure(0), still);
+describe("the number that rises while somebody moves a photo", () => {
   const from: Place = { x: 0.052, y: -0.024, scale: 1.07, angle: -4.6 };
-  const values = [1, 0.5, 0.25, 0.1, 0].map((part) => score({ x: from.x * part, y: from.y * part, scale: 1 + (from.scale - 1) * part, angle: from.angle * part }));
-  expect(values).toEqual([...values].sort((a, b) => a - b));
-  expect(values[0]).toBeLessThan(30);
-  expect(values.at(-1)).toBe(100);
+  it("is higher the closer the photo is", () => {
+    const values = [1, 0.5, 0.25, 0.1, 0].map((part) => scoreOf({ x: from.x * part, y: from.y * part, scale: 1 + (from.scale - 1) * part, angle: from.angle * part }, still));
+    expect(values).toEqual([...values].sort((a, b) => a - b));
+    expect(values[0]).toBeLessThan(45);
+    expect(values.at(-1)).toBe(100);
+  });
+  it("rises with every single step in the right direction", () => {
+    // Somebody turns it straight, then makes it as large as the other one, then moves it. An earlier version fell in between.
+    const steps: Partial<Place>[] = [{}, { angle: 0 }, { angle: 0, scale: 1 }, { angle: 0, scale: 1, x: 0 }, still];
+    const values = steps.map((step) => scoreOf({ ...from, ...step }, still));
+    for (let index = 1; index < values.length; index += 1) expect(values[index]).toBeGreaterThan(values[index - 1]);
+    // Five pixels of a full HD picture are not there yet.
+    expect(scoreOf({ ...still, x: 5 / 2203 }, still)).toBeLessThan(98);
+  });
+});
+
+describe("snapping to the best place near the hand", () => {
+  const hold = { x: 0.06, y: -0.05, turn: -6.5, zoom: 1.2 };
+  const october = seen({ month: 9, hold });
+  const near = truth(hold);
+  it.each([
+    ["a little beside it", { x: 0.02, y: -0.015, scale: 1, angle: 0 }],
+    ["turned and too large", { x: 0.01, y: 0.02, scale: 1.05, angle: 2.5 }],
+  ])("%s", (_, off) => {
+    const match = settle(july, october, { x: near.x + off.x, y: near.y + off.y, scale: near.scale * off.scale, angle: near.angle + off.angle });
+    expect(match.sure).toBe(true);
+    expect(apart(match.place, near)).toBeLessThan(0.0011);
+  });
+  it("does not jump across the whole picture", () => {
+    expect(settle(july, october, { ...near, x: near.x + 0.35 }).sure).toBe(false);
+  });
+});
+
+describe("borders and bars", () => {
+  /** The photo as an old print, or with the black bars of a film: the same edge on every one of them. */
+  const framed = (shot: Partial<Shot>, across: number, down: number, tone: number) => {
+    const { data } = pixels(shot);
+    for (let y = 0; y < size.height; y += 1)
+      for (let x = 0; x < size.width; x += 1) if (x < across || y < down || x >= size.width - across || y >= size.height - down) data.fill(tone, (y * size.width + x) * 4, (y * size.width + x) * 4 + 3);
+    return study(luma(data, size.width, size.height), size);
+  };
+  const hold = { x: 0.05, y: 0.03, turn: 4, zoom: 1.12 };
+  it.each([
+    ["a white border", 18, 18, 250],
+    ["bars above and below", 0, 34, 0],
+    ["bars at the sides", 44, 0, 0],
+  ])("%s", (_, across, down, tone) => {
+    // The edges fit each other best when nothing has moved. That is not the place in the picture.
+    const match = align(framed({}, across, down, tone), framed({ month: 8, hold }, across, down, tone));
+    expect(match.sure).toBe(true);
+    expect(apart(match.place, truth(hold))).toBeLessThan(0.002);
+  });
 });
 
 describe("matching the light", () => {

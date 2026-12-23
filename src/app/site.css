@@ -119,6 +119,10 @@
   .top .top-menu {
     display: inline-grid;
   }
+  /* It stands in the menu, with its name. */
+  .top .ld-lang.ld-design {
+    display: none;
+  }
   .top {
     min-height: 56px;
   }
@@ -154,6 +158,16 @@
 }
 .menu a[aria-current] {
   color: var(--red-ink);
+}
+/* No page of its own, so it stands a little apart. */
+.menu .menu-design {
+  min-height: 60px;
+  margin-block-start: 8px;
+  border-block-start: 1px solid var(--line);
+  font-size: 19px;
+}
+.menu-design svg {
+  flex: none;
 }
 .bottom {
   display: flex;

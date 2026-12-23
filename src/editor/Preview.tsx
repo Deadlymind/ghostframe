@@ -4,7 +4,7 @@ import { FileImage, Pause, Play } from "lucide-react";
 import { type CSSProperties, type PointerEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { degrees, type Size } from "@/engine/geometry";
 import type { Kind, Project } from "@/engine/project";
-import { sheetOf } from "@/engine/shelf";
+import { sheetOf, small } from "@/engine/shelf";
 import { clock, momentOf, steps } from "@/engine/timeline";
 import { t } from "@/i18n";
 import { useCommands } from "@/kit";
@@ -57,15 +57,18 @@ export function Preview({ work, split, onSplit, levelling, onLevel, onMoment, on
     const scale = Math.min(room.width / shape.width, room.height / shape.height);
     return { width: Math.floor(shape.width * scale), height: Math.floor(shape.height * scale) };
   }, [project, room]);
+  // On a sheet with a whole roll the photos are small, and there are too many of them for large copies in another light.
+  const tiny = kind === "sheet" && (sheetPlan(project, size.width).frames[0]?.width ?? 0) * window.devicePixelRatio < small;
   // biome-ignore lint/correctness/useExhaustiveDependencies: another language brings other words, and letters can arrive late
   const scene = useMemo(
     () =>
       sceneOf(project, (index) => {
         const photo = photos[index];
-        const image = photo && shelf.view(photo.id, photo.light, index ? project.light : 0);
+        const light = index ? project.light : 0;
+        const image = photo && (tiny ? shelf.small(photo.id, photo.light, light) : shelf.view(photo.id, photo.light, light));
         return image && { image, size: photo, place: photo.place };
       }),
-    [project, photos, shelf, language, typeface],
+    [project, photos, shelf, tiny, language, typeface],
   );
 
   useEffect(() => {

@@ -1,5 +1,5 @@
 // Does the searching away from the page, so that nothing stutters.
-import { align, everything, type Match, nearby, search, type Study, study, type Tried } from "./align";
+import { align, everything, type Match, nearby, search, settle, type Study, study, type Tried } from "./align";
 import { luma } from "./features";
 import type { Place, Size } from "./geometry";
 import { type Light, matchLight, type Pixels } from "./tone";
@@ -7,6 +7,7 @@ import { type Light, matchLight, type Pixels } from "./tone";
 export type Order =
   | { task: number; what: "learn"; key: string; width: number; height: number; data: Uint8ClampedArray<ArrayBuffer>; size: Size; quick: boolean }
   | { task: number; what: "align"; first: string; second: string; how: "usual" | "quick" | "map" }
+  | { task: number; what: "settle"; first: string; second: string; place: Place }
   | { task: number; what: "light"; first: string; second: string; place: Place }
   | { task: number; what: "forget"; key: string };
 export type Aligned = { match: Match; tried?: Tried };
@@ -42,6 +43,7 @@ function obey(order: Order): Aligned | Light | null {
     last = now;
     send({ task: order.task, progress: done });
   };
+  if (order.what === "settle") return { match: settle(first.study, second.study, order.place, report) };
   if (order.how === "map") return search(first.study, second.study, everything, (done, line) => send({ task: order.task, progress: done, line }));
   if (order.how === "quick") return { match: search(first.study, second.study, nearby).match };
   return { match: align(first.study, second.study, report) };

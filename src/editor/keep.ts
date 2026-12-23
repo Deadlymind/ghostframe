@@ -1,7 +1,7 @@
 // Where the work in progress is kept on this device: the project under one key,
 // and every photo once under its own, so that a small change does not write
 // all photos again.
-import { asideOf, readKey, removeKeys, writeKey } from "@/kit";
+import { asideOf, readKey, removeKeys, writeKeys } from "@/kit";
 
 /** The project itself. Written by the kit's draft. */
 export const projectKey = "ghostframe.project";
@@ -31,28 +31,34 @@ const list = async (): Promise<Entry[]> => {
   return Array.isArray(value) ? value.filter((one): one is Entry => typeof one?.id === "string") : [];
 };
 
-/** Writes the photos that are not there yet. */
+export const keptPhoto = (id: string): Promise<Blob | undefined> => readKey<Blob>(photoKey(id));
+/** Photos that this page has seen in the store. */
+const seen = new Set<string>();
+
+/**
+ * Writes the photos that are not there yet. Each one goes in together with its entry in the
+ * list, so there is never one without the other, whenever the page closes or the device is full.
+ */
 export const keepPhotos = (ids: string[], blob: (id: string) => Blob | undefined): Promise<void> =>
   queue(async () => {
-    const kept = await list();
-    const news = ids.filter((id) => !kept.some((one) => one.id === id)).map((id) => ({ id, at: Date.now() }));
-    if (!news.length) return;
-    // The list is written first. A photo without an entry could never be found and removed again.
-    await writeKey(listKey, [...kept, ...news]);
-    const stored = [...kept];
-    try {
-      for (const one of news) {
-        const photo = blob(one.id);
-        if (!photo) continue;
-        await writeKey(photoKey(one.id), photo);
-        stored.push(one);
+    let kept = await list();
+    for (const id of ids) {
+      // An earlier version could leave an entry without its photo.
+      if (kept.some((one) => one.id === id) && (seen.has(id) || (await keptPhoto(id)))) {
+        seen.add(id);
+        continue;
       }
-    } finally {
-      // When the device is full, a photo that was not written must not look as if it were.
-      if (stored.length < kept.length + news.length) await writeKey(listKey, stored);
+      const photo = blob(id);
+      if (!photo) continue;
+      const next = [...kept.filter((one) => one.id !== id), { id, at: Date.now() }];
+      await writeKeys([
+        [photoKey(id), photo],
+        [listKey, next],
+      ]);
+      kept = next;
+      seen.add(id);
     }
   });
-export const keptPhoto = (id: string): Promise<Blob | undefined> => readKey<Blob>(photoKey(id));
 
 /** The project of another tab that was put aside, or undefined. */
 export const asideProject = async (): Promise<unknown> => (await readKey<{ value?: unknown }>(asideKey))?.value;
@@ -63,11 +69,8 @@ export const tidy = (needed: string[]): Promise<void> =>
     const kept = await list();
     const old = kept.filter(({ id, at }) => !needed.includes(id) && Date.now() - at > young);
     if (!old.length) return;
-    await removeKeys(old.map(({ id }) => photoKey(id)));
-    await writeKey(
-      listKey,
-      kept.filter((one) => !old.includes(one)),
-    );
+    await writeKeys([...old.map(({ id }) => [photoKey(id), undefined] as const), [listKey, kept.filter((one) => !old.includes(one))]]);
+    for (const { id } of old) seen.delete(id);
   });
 
 /** How many photos are kept. */

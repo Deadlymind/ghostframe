@@ -3,7 +3,7 @@ import { type Hold, photograph } from "../../scripts/samples/scene";
 import { align, study } from "./align";
 import { luma } from "./features";
 import { still } from "./geometry";
-import { type Way, wayTo } from "./guide";
+import { mirrored, type Way, wayTo } from "./guide";
 
 describe("where to point the camera", () => {
   const cases: [string, Hold, Way][] = [
@@ -26,6 +26,9 @@ describe("where to point the camera", () => {
     expect(wayTo(match.place)).toBe(way);
   });
 
+  it("turns left and right round for a camera that looks at its owner", () => {
+    expect((["left", "right", "clockwise", "anticlockwise", "up", "down", "closer", "back", "hold"] as const).map(mirrored)).toEqual(["right", "left", "anticlockwise", "clockwise", "up", "down", "closer", "back", "hold"]);
+  });
   it("names only the largest of several mistakes", () => {
     expect(wayTo({ x: 0.03, y: -0.06, scale: 1.05, angle: 1 })).toBe("down");
     expect(wayTo(still)).toBe("hold");

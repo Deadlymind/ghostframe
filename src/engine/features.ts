@@ -85,15 +85,46 @@ function wide(data: Float32Array, width: number, height: number, reach: number):
   return across(across(data, width, height), height, width);
 }
 
+/** How far an even border reaches into the picture on each side, in pixels. */
+export type Border = { left: number; right: number; top: number; bottom: number };
+const none: Border = { left: 0, right: 0, top: 0, bottom: 0 };
+
+/**
+ * The white edge of an old print, the black bars of a film. They lie at the same
+ * place on every photo of a series, and so would hold the photos together there.
+ */
+export function border({ width, height, data }: Grey): Border {
+  const reach = (at: (line: number, index: number) => number, lines: number, long: number): number => {
+    const ground = data[at(0, long >> 1)];
+    const most = lines / 4;
+    for (let line = 0; line < most; line += 1) {
+      let other = 0;
+      for (let index = 0; index < long; index += 1) if (Math.abs(data[at(line, index)] - ground) > 0.035) other += 1;
+      // A few specks of dust are allowed.
+      if (other > long * 0.004) return line;
+    }
+    // This much of the same colour is no border, but the wall or the sky.
+    return 0;
+  };
+  return {
+    left: reach((line, index) => index * width + line, width, height),
+    right: reach((line, index) => index * width + width - 1 - line, width, height),
+    top: reach((line, index) => line * width + index, height, width),
+    bottom: reach((line, index) => (height - 1 - line) * width + index, height, width),
+  };
+}
+
 export type Look = {
   /** Blur before looking for outlines, in pixels. */
   fine?: number;
   /** Blur of the arrows: how far off a match may be and still count. */
   soft?: number;
+  /** This much of the edges is no part of the picture. */
+  border?: Border;
 };
 
 /** The outlines of a picture as arrows of length 0 to 1. */
-export function outlines(grey: Grey, { fine = 0.8, soft = 1.1 }: Look = {}): Field {
+export function outlines(grey: Grey, { fine = 0.8, soft = 1.1, border = none }: Look = {}): Field {
   const { width, height } = grey;
   const data = blur(grey.data, width, height, fine);
   const count = width * height;
@@ -101,8 +132,10 @@ export function outlines(grey: Grey, { fine = 0.8, soft = 1.1 }: Look = {}): Fie
   const im = new Float32Array(count);
   const force = new Float32Array(count);
   let all = 0;
-  for (let y = 1; y < height - 1; y += 1) {
-    for (let x = 1; x < width - 1; x += 1) {
+  // The blur has carried the edge of a border a little further.
+  const [left, right, top, bottom] = [border.left, border.right, border.top, border.bottom].map((edge) => (edge ? Math.ceil(edge) + 3 : 1));
+  for (let y = top; y < height - bottom; y += 1) {
+    for (let x = left; x < width - right; x += 1) {
       const at = y * width + x;
       const a = data[at - width - 1];
       const b = data[at - width];

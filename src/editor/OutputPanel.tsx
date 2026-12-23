@@ -3,8 +3,10 @@
 import { Clapperboard, Columns2, FileCode2, FileImage, Grid3x3, Image as ImageIcon, type LucideIcon, PencilRuler, Rows2, SquareSplitHorizontal, Images, RotateCcw } from "lucide-react";
 import { useId } from "react";
 import { type Border, cutOf, frameLimits, type Kind, kinds, type Layout, type Move, type Output, type Pixel, secondLimits, type Shape, shapes, sizes } from "@/engine/project";
+import { sequence } from "@/engine/timeline";
 import { t } from "@/i18n";
 import { isCompared, sheetWidths } from "@/output/make";
+import { secondsText } from "@/output/words";
 import { Choice } from "@/ui/Choice";
 import { Value } from "@/ui/Value";
 import { useLocale } from "@/use-locale";
@@ -25,8 +27,11 @@ const shapeNames: Record<Shape, string> = { first: "As the first photo", "16:9":
 
 type Props = { work: Work; levelling: boolean; onLevel: () => void };
 
+/** Below this nobody sees a photo, in seconds. */
+const glimpse = 0.1;
+
 export function OutputPanel({ work, levelling, onLevel }: Props) {
-  useLocale();
+  const language = useLocale();
   const id = useId();
   const { project, change } = work;
   const { output, frame } = project;
@@ -39,6 +44,9 @@ export function OutputPanel({ work, levelling, onLevel }: Props) {
   const trimmed = frame.border === "trim";
   const [low, high] = trimmed ? frameLimits.trimmed : frameLimits.zoom;
   const room = !trimmed || frame.zoom > 1;
+  /** How long a time-lapse shows each photo. */
+  const turns = sequence(project.photos.length, output.back).length;
+  const each = output.seconds / turns;
   return (
     <>
       <fieldset className="kinds">
@@ -73,6 +81,12 @@ export function OutputPanel({ work, levelling, onLevel }: Props) {
             ]}
           />
           <Value label={t("Duration")} value={output.seconds} min={secondLimits[0]} max={secondLimits[1]} from={1} to={24} step={0.5} digits={1} unit="s" onChange={(seconds) => set({ seconds }, "seconds")} />
+          {output.move === "steps" &&
+            (each < glimpse ? (
+              <p className="aside warn">{t("Too short to see every photo. From {time} on, all of them are shown.", { time: secondsText(Math.ceil(turns * glimpse * 2) / 2, language) })}</p>
+            ) : (
+              <p className="aside">{t("Every photo is shown for {time}.", { time: secondsText(each, language) })}</p>
+            ))}
           {output.move === "steps" && (
             <label className="check">
               <input type="checkbox" checked={output.soft} onChange={(event) => set({ soft: event.target.checked })} />

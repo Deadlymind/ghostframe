@@ -5,13 +5,11 @@ import { Aperture, CameraOff, Images, RotateCcw, SwitchCamera, X } from "lucide-
 import { type CSSProperties, useCallback, useEffect, useId, useRef, useState } from "react";
 import { type Pen, print } from "@/engine/draw";
 import { Aligner } from "@/engine/aligner";
-import { luma } from "@/engine/features";
 import { inverse, onto, type Place, type Size, still } from "@/engine/geometry";
-import { type Way, wayTo } from "@/engine/guide";
-import { gauge, meter } from "@/engine/score";
+import { mirrored, type Way, wayTo } from "@/engine/guide";
+import { scoreOf } from "@/engine/score";
 import { sheetOf, toBlob } from "@/engine/shelf";
 import { iris } from "@/home/iris";
-import { pixelsOf } from "@/home/sample";
 import { t } from "@/i18n";
 import { toast } from "@/kit";
 import { nameOf } from "@/output/make";
@@ -34,6 +32,19 @@ const directions = (): Record<Way, string> => ({
   clockwise: t("Turn the camera a little clockwise."),
   hold: t("Hold still and take the photo."),
 });
+/** Why there is no picture, in words that say what to do about it. */
+const problems = {
+  refused: () => t("Camera unavailable. Allow camera access in your browser or import photos instead."),
+  none: () => t("This device has no camera that the page can use. Add photos from your files instead."),
+  busy: () => t("The camera does not answer. Another app may be using it. Close that app and try again."),
+  old: () => t("Camera capture needs a secure connection and a supported browser. You can still import photos."),
+};
+type Problem = keyof typeof problems;
+function reasonOf(error: unknown): Problem {
+  const name = error instanceof Error ? error.name : "";
+  if (name === "NotFoundError" || name === "OverconstrainedError") return "none";
+  return name === "NotReadableError" || name === "AbortError" ? "busy" : "refused";
+}
 const pause = (time: number) => new Promise((resolve) => setTimeout(resolve, time));
 /** Today, where the visitor is. */
 function stamp(date = new Date()): string {
@@ -54,7 +65,10 @@ export function Camera({ work, onClose, onPhoto, onAdd }: Props) {
   const [stream, setStream] = useState<MediaStream | null>(null);
   const [device, setDevice] = useState("");
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
-  const [problem, setProblem] = useState("");
+  /** Cameras that did not start. Phones list some that only their own camera app can use. */
+  const broken = useRef(new Set<string>());
+  const [problem, setProblem] = useState<Problem | null>(null);
+  const [taking, setTaking] = useState(false);
   /** Counts how often somebody has asked for the camera. */
   const [turn, setTurn] = useState(0);
   const [frame, setFrame] = useState<Size | null>(null);
@@ -74,18 +88,28 @@ export function Camera({ work, onClose, onPhoto, onAdd }: Props) {
   useEffect(() => {
     let active = true;
     let mine: MediaStream | null = null;
+    const again = () => setTurn((before) => before + 1);
     const begin = async () => {
-      if (!navigator.mediaDevices?.getUserMedia) throw new Error("Camera capture needs a secure connection and a supported browser. You can still import photos.");
+      if (!navigator.mediaDevices?.getUserMedia) return setProblem("old");
       mine = await navigator.mediaDevices.getUserMedia({ audio: false, video: { ...(device ? { deviceId: { exact: device } } : { facingMode: "environment" }), width: { ideal: 2560 }, height: { ideal: 1440 } } });
       if (!active) return;
-      setProblem("");
+      setProblem(null);
       setStream(mine);
+      // Another app has taken the camera, the phone was locked, or a cable was pulled.
+      for (const track of mine.getVideoTracks()) track.addEventListener("ended", () => active && again());
       const list = await navigator.mediaDevices.enumerateDevices();
-      if (active) setDevices(list.filter(({ kind }) => kind === "videoinput"));
+      if (active) setDevices(list.filter(({ kind, deviceId }) => kind === "videoinput" && !broken.current.has(deviceId)));
     };
     begin()
       .catch((error: unknown) => {
-        if (active) setProblem(error instanceof Error && error.message.startsWith("Camera capture") ? error.message : "Camera unavailable. Allow camera access in your browser or import photos instead.");
+        if (!active) return;
+        const reason = reasonOf(error);
+        if (!device || reason === "refused") return setProblem(reason);
+        // The one that worked before is better than none.
+        broken.current.add(device);
+        setDevices((before) => before.filter(({ deviceId }) => deviceId !== device));
+        setDevice("");
+        toast(t("This camera did not start."), { id: "camera", description: t("The one before is back.") });
       })
       .finally(() => {
         // Closed before the permission was given.
@@ -99,7 +123,15 @@ export function Camera({ work, onClose, onPhoto, onAdd }: Props) {
     };
   }, [device, turn]);
   useEffect(() => {
-    if (video.current) video.current.srcObject = stream;
+    const picture = video.current;
+    if (!picture) return;
+    picture.srcObject = stream;
+    // After a look at another app some phones show the last picture and wait.
+    const wake = () => {
+      if (document.visibilityState === "visible" && stream) picture.play().catch(() => undefined);
+    };
+    document.addEventListener("visibilitychange", wake);
+    return () => document.removeEventListener("visibilitychange", wake);
   }, [stream]);
 
   // Twice a second: where does the live picture lie on the photo?
@@ -109,21 +141,15 @@ export function Camera({ work, onClose, onPhoto, onAdd }: Props) {
     const tool = new Aligner();
     let active = true;
     const size = { width: view.width, height: view.height };
-    const measure = (image: CanvasImageSource, of: Size) => {
-      const small = pixelsOf(image, of, 320);
-      return meter(luma(small.data, small.width, small.height), of);
-    };
     const watch = async () => {
-      const target = measure(view, size);
       await tool.learn("guide", view, size, true);
       while (active && video.current) {
         const began = performance.now();
         tool.forget("live");
-        const now = measure(video.current, frame);
         await tool.learn("live", video.current, frame, true);
         const { match } = await tool.align("guide", "live", "quick");
         if (!active) return;
-        setLive(match.sure ? { place: match.place, score: gauge(target, now, match.place)(still) } : null);
+        setLive(match.sure ? { place: match.place, score: scoreOf(match.place, still) } : null);
         await pause(Math.max(140, 480 - (performance.now() - began)));
       }
     };
@@ -153,6 +179,7 @@ export function Camera({ work, onClose, onPhoto, onAdd }: Props) {
   const capture = useCallback(async () => {
     const source = video.current;
     if (!source || !frame) return;
+    setTaking(true);
     const canvas = sheetOf(frame.width, frame.height);
     canvas.getContext("2d")?.drawImage(source, 0, 0);
     try {
@@ -163,13 +190,16 @@ export function Camera({ work, onClose, onPhoto, onAdd }: Props) {
       onPhoto(new File([blob], `${t("Camera")} ${stamp()}.jpg`, { type: "image/jpeg" }));
       close();
     } catch {
+      setTaking(false);
       toast.error(t("The photo could not be taken."), { description: t("Try again, or take it with your camera app and add the file.") });
     }
   }, [frame, onPhoto, close]);
 
   const pin = live && onto(inverse(live.place), { x: 0, y: 0 });
   const long = Math.hypot(width, height);
-  const way = live && wayTo(live.place);
+  // Whoever looks at the camera from the front sees left and right the other way round.
+  const front = stream?.getVideoTracks()[0]?.getSettings().facingMode === "user";
+  const way = live && (front ? mirrored(wayTo(live.place)) : wayTo(live.place));
   return (
     <dialog ref={dialog} className="camera" aria-labelledby={`${id}-title`} onClose={onClose}>
       <header className="camera-head">
@@ -182,7 +212,7 @@ export function Camera({ work, onClose, onPhoto, onAdd }: Props) {
         {problem ? (
           <div className="camera-problem">
             <CameraOff size={52} strokeWidth={1.75} aria-hidden="true" />
-            <p role="alert">{problem}</p>
+            <p role="alert">{problems[problem]()}</p>
             <div className="camera-ways">
               <button
                 type="button"
@@ -199,7 +229,7 @@ export function Camera({ work, onClose, onPhoto, onAdd }: Props) {
                 type="button"
                 className="btn big"
                 onClick={() => {
-                  setProblem("");
+                  setProblem(null);
                   setTurn((before) => before + 1);
                 }}
               >
@@ -209,7 +239,7 @@ export function Camera({ work, onClose, onPhoto, onAdd }: Props) {
             </div>
           </div>
         ) : (
-          <div className="camera-picture" style={frame ? { width, height } : undefined}>
+          <div className="camera-picture" data-front={front || undefined} style={frame ? { width, height } : undefined}>
             {!frame && <p className="camera-problem">Waiting for the camera. Your browser may ask whether it is allowed.</p>}
             {/* biome-ignore lint/a11y/useMediaCaption: this is the picture of the visitor's own camera, without sound */}
             <video
@@ -235,7 +265,7 @@ export function Camera({ work, onClose, onPhoto, onAdd }: Props) {
           </div>
         )}
       </div>
-      <div className="camera-foot" hidden={problem !== ""}>
+      <div className="camera-foot" hidden={problem !== null}>
         {photo ? (
           <div className="camera-match" style={{ "--sharp": live?.score ?? 0 } as CSSProperties}>
             <p className="match">
@@ -249,7 +279,7 @@ export function Camera({ work, onClose, onPhoto, onAdd }: Props) {
         ) : (
           <p className="camera-way">{t("Choose a spot that you can find again.")}</p>
         )}
-        <button type="button" className="btn primary big camera-button" disabled={!frame} onClick={() => void capture()}>
+        <button type="button" className="btn primary big camera-button" disabled={!frame || taking} onClick={() => void capture()}>
           <Aperture size={24} strokeWidth={2} aria-hidden="true" />
           Capture
         </button>

@@ -76,7 +76,7 @@ async function encode(reel: Reel, config: VideoEncoderConfig, paint: Paint, { re
     output: (chunk, info) => {
       const data = new Uint8Array(chunk.byteLength);
       chunk.copyTo(data);
-      shots.push({ data, key: chunk.type === "key" });
+      shots.push({ data, key: chunk.type === "key", at: Math.round((chunk.timestamp * reel.rate) / 1e6) });
       const about = info?.decoderConfig;
       if (!about?.description) return;
       setup ??= copy(about.description);

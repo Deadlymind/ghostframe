@@ -33,14 +33,14 @@ export default function Page() {
           <h2>Let it align itself</h2>
           <div className="answer">
             <p>The first photo on the film strip stays where it is. Every photo you add is lined up with it on its own. If a photo has too little in common with the first one, its neighbours help.</p>
-            <p>When there is no clear winner, the photo is marked as not sure and stays where it was.</p>
+            <p>When there is no clear winner, the photo is marked as not sure and stays where it was. You can have a look at the best guess, and keep it if it fits.</p>
           </div>
         </div>
         <div>
           <h2>Or do it by hand</h2>
           <div className="answer">
             <p>Drag the photo to move it. The red ring marks one point of it. Double-click something that is in both photos, such as the corner of a window, and the ring jumps there. Drag it onto the same corner of the first photo, then pull the knob on the ring: the photo turns and grows around that point.</p>
-            <p>Arrow keys move the photo by one pixel of the screen, with Shift by ten.</p>
+            <p>Arrow keys move the photo by one pixel of the screen, with Shift by ten. When it lies about right, “Snap to the closest match” does the rest.</p>
           </div>
         </div>
       </div>

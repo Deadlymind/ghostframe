@@ -17,6 +17,8 @@
 }
 .hero[data-state="apart"] .hero-stage {
   cursor: grab;
+  /* Up and down a finger scrolls the page, in all other directions it moves the photo. On the ring it always does. */
+  touch-action: pan-y;
 }
 .hero[data-state="apart"] .hero-stage:active {
   cursor: grabbing;
@@ -164,7 +166,7 @@
   inset-block-start: 0;
   height: 4px;
   background: var(--red);
-  transform: scaleX(calc(var(--sharp) / 100));
+  transform: scaleX(calc(var(--score) / 100));
   transform-origin: 0 50%;
 }
 :dir(rtl) .console-rail {
@@ -184,6 +186,16 @@
   line-height: 1;
   letter-spacing: -0.05em;
   font-variation-settings: "SHRP" var(--sharp);
+}
+@media (pointer: fine) {
+  .for-touch {
+    display: none;
+  }
+}
+@media not (pointer: fine) {
+  .for-mouse {
+    display: none;
+  }
 }
 /* Next to each other the hint takes what is left. On a row of their own the buttons fill it. */
 .console-hint {

@@ -1,66 +1,72 @@
-// Lines up a whole series. A photo that has too little in common with the first
-// one (a building site in month 1 and month 12) is lined up with a neighbour that
-// already lies in place.
+// Lines up a whole series, one question at a time: which two photos should be
+// compared next, and what follows from the answers so far?
+//
+// Every photo is compared with the first one. A photo that has too little in common
+// with it (a building site in month 1 and month 12) is compared with neighbours that
+// already lie in place.
+//
+// What is still to be done is noted on the photos themselves. So nothing has to start
+// from the beginning when a photo is added, moved or removed in the middle of it, after
+// a step back, or when the page was closed.
 
 import type { Match } from "./align";
-import { joined, type Place, still } from "./geometry";
+import { joined, type Place, sane } from "./geometry";
+import type { Photo, Project } from "./project";
 
-export type Found = {
-  id: string;
-  place: Place;
-  sure: boolean;
-  /** The photo it was compared with, if that was not the first one. */
-  via?: string;
+/** What the search said about two photos, under `between(first, second)`. It would always say the same, so it is asked once. */
+export type Answers = ReadonlyMap<string, Match>;
+export const between = (first: string, second: string): string => `${first} ${second}`;
+
+type Onward = {
+  /** With everything that follows from the answers. The same object if nothing does. */
+  project: Project;
+  /** The next two photos to compare: where does the second one lie on the first? Nothing if all is done. */
+  ask?: readonly [first: string, second: string];
 };
 
-type Series = {
-  /** All photos in their order. The first one stays where it is. */
-  ids: string[];
-  /** Places that are known already. These photos are not looked for, but they can help others. */
-  known?: ReadonlyMap<string, Place>;
-  align: (first: string, second: string) => Promise<Match>;
-  /** Called with every result. A photo can get a better one later on. */
-  report?: (found: Found) => void;
-};
-
-export async function lineUp({ ids, known = new Map(), align, report }: Series): Promise<Found[]> {
-  const [first, ...others] = ids;
-  if (first === undefined) return [];
-  const wanted = others.filter((id) => !known.has(id));
-  const placed = new Map<string, Place>([[first, still], ...known]);
-  const results = new Map<string, Found>();
-  const note = (found: Found) => {
-    results.set(found.id, found);
-    if (found.sure) placed.set(found.id, found.place);
-    report?.(found);
+export function onward(project: Project, answers: Answers): Onward {
+  const photos = [...project.photos];
+  const [first] = photos;
+  const open = () => photos.filter((photo, index) => index > 0 && photo.seeking);
+  let changed = false;
+  const settle = (photo: Photo, change: Partial<Photo>) => {
+    photos[photos.indexOf(photo)] = { ...photo, seeking: false, ...change };
+    changed = true;
   };
-  for (const id of wanted) {
-    const match = await align(first, id);
-    note({ id, place: match.place, sure: match.sure });
+  const put = (photo: Photo, place: Place) => settle(photo, { place: sane(place), found: sane(place), guess: null });
+  const result = (ask?: Onward["ask"]): Onward => ({ project: changed ? { ...project, photos } : project, ask });
+
+  for (const photo of open()) {
+    const answer = answers.get(between(first.id, photo.id));
+    if (!answer) return result([first.id, photo.id]);
+    if (answer.sure) put(photo, answer.place);
   }
-  // Every photo that found its place may help the next one, so go round until nothing changes.
-  const asked = new Set<string>();
-  let helped = true;
-  while (helped) {
-    helped = false;
-    for (const id of wanted) {
-      if (placed.has(id)) continue;
-      const at = ids.indexOf(id);
-      const near = [...placed.keys()]
-        .filter((other) => other !== first && ids.includes(other))
-        .sort((a, b) => Math.abs(ids.indexOf(a) - at) - Math.abs(ids.indexOf(b) - at))
+  /** Lets a neighbour help one of those that are left. */
+  const help = (): Onward["ask"] | "helped" | undefined => {
+    for (const photo of open()) {
+      const at = photos.indexOf(photo);
+      const near = photos
+        .map((other, index) => ({ ...other, away: Math.abs(index - at) }))
+        .filter(({ found }, index) => index > 0 && found)
+        .sort((one, two) => one.away - two.away)
         .slice(0, 2);
-      for (const other of near) {
-        if (asked.has(`${other} ${id}`)) continue;
-        asked.add(`${other} ${id}`);
-        const match = await align(other, id);
-        const under = placed.get(other);
-        if (!match.sure || !under) continue;
-        note({ id, place: joined(under, match.place), sure: true, via: other });
-        helped = true;
-        break;
+      for (const { id, found } of near) {
+        const answer = answers.get(between(id, photo.id));
+        if (!answer) return [id, photo.id];
+        if (!answer.sure || !found) continue;
+        put(photo, joined(found, answer.place));
+        return "helped";
       }
     }
+    return undefined;
+  };
+  // Every photo that found its place may help the next one, so go round until nothing changes.
+  for (;;) {
+    const next = help();
+    if (next === "helped") continue;
+    if (next) return result(next);
+    break;
   }
-  return wanted.flatMap((id) => results.get(id) ?? []);
+  for (const photo of open()) settle(photo, { found: null, guess: sane(answers.get(between(first.id, photo.id))?.place ?? photo.place) });
+  return result();
 }

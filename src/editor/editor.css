@@ -680,6 +680,29 @@ body:has(.editor .stage-opacity) .k-toasts {
   color: var(--muted);
   font-size: 15px;
 }
+/* What is not in place yet stands where the file is saved, and leads to it. */
+.foot-open {
+  display: flex;
+  flex: 1 0 100%;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--red-ink);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  text-align: start;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.foot-open svg {
+  flex: none;
+}
 .foot-making {
   font-size: 18px;
   font-weight: 600;
@@ -954,6 +977,10 @@ body:has(.editor .stage-opacity) .k-toasts {
   position: relative;
   overflow: hidden;
 }
+/* The camera that looks at its owner shows what a mirror would show. */
+.camera-picture[data-front] {
+  transform: scaleX(-1);
+}
 .camera-picture > :is(video, canvas) {
   position: absolute;
   inset: 0;
@@ -1115,6 +1142,10 @@ body:has(.editor .stage-opacity) .k-toasts {
     z-index: 5;
     padding-block: 10px max(10px, env(safe-area-inset-bottom));
   }
+  /* There is room for one of them. */
+  .foot-open ~ .foot-facts {
+    display: none;
+  }
   .camera-foot {
     grid-template-columns: minmax(0, 1fr) auto;
   }
@@ -1131,7 +1162,8 @@ body:has(.editor .stage-opacity) .k-toasts {
     flex-wrap: nowrap;
     gap: 14px;
   }
-  .foot-facts {
+  .foot-facts,
+  .foot-open {
     order: -1;
     flex: 1;
   }
@@ -1225,6 +1257,9 @@ body:has(.editor .stage-opacity) .k-toasts {
   .foot-facts {
     font-size: 14px;
     line-height: 1.35;
+  }
+  .foot-open {
+    min-height: 40px;
   }
   .transport .figures {
     font-size: 15px;

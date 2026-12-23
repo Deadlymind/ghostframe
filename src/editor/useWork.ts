@@ -2,19 +2,18 @@
 // Everything the editor knows and can do, apart from how it looks: the project
 // with its history, the photos, the alignment, and the copy kept on this device.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { Match } from "@/engine/align";
 import { Aligner } from "@/engine/aligner";
-import { luma } from "@/engine/features";
 import { apart, type Place, sane, still } from "@/engine/geometry";
-import { addPhotos, blank, changePhoto, check, most, movePhoto, type Photo, type Project, removePhoto, sortByDay, usable } from "@/engine/project";
-import { gauge, type Meter, meter } from "@/engine/score";
-import { type Found, lineUp } from "@/engine/series";
+import { addPhotos, blank, changePhoto, check, lengthFor, most, movePhoto, type Photo, type Project, removePhoto, restPhotos, seekPhotos, sortByDay, usable } from "@/engine/project";
+import { scoreOf } from "@/engine/score";
+import { between, onward } from "@/engine/series";
 import { open, PhotoError, Shelf } from "@/engine/shelf";
 import { type Light, sameLight } from "@/engine/tone";
 import { plural, t } from "@/i18n";
 import { fileName, save, toast, useDraft, useHistory } from "@/kit";
-import { pixelsOf } from "@/home/sample";
 import { calm } from "@/ui/size";
-import { takeHanded } from "./handover";
+import { arrived, handed as waiting } from "./handover";
 import { asideProject, keepPhotos, projectKey, tidy } from "./keep";
 import { bring, isSample, newPhoto, ownIds, packProject, projectEnding, sampleId, sampleRoll, samples, storedBlob, unpackProject } from "./photos";
 
@@ -22,9 +21,13 @@ import { bring, isSample, newPhoto, ownIds, packProject, projectEnding, sampleId
 type Busy = { what: "reading" | "aligning"; done: number; id?: string };
 export type State = "first" | "placed" | "moved" | "manual" | "unsure" | "waiting" | "looking";
 /** Closer than this, a photo counts as lined up: about four pixels of a full HD picture. */
-const close = 0.002;
+export const close = 0.002;
 const pause = (time: number) => new Promise((resolve) => setTimeout(resolve, time));
-const sayLost = (count: number) => toast.error(plural(count, "{count} photo of your last project is missing.", "{count} photos of your last project are missing."), { description: t("The browser may have cleared its storage.") });
+const sayLost = (names: string[]) =>
+  toast.error(plural(names.length, "{count} photo of your last project is missing.", "{count} photos of your last project are missing."), {
+    description: t("Missing: {names}. Either the page was closed too early, or this browser has cleared its storage.", { names: names.length > 4 ? `${names.slice(0, 3).join(", ")} …` : names.join(", ") }),
+    duration: 20_000,
+  });
 
 /** `onPlaced` is called when a search has put photos in their place. */
 export function useWork(onPlaced: (count: number) => void) {
@@ -32,11 +35,11 @@ export function useWork(onPlaced: (count: number) => void) {
   const [shelf] = useState(() => new Shelf(typeof window !== "undefined" && Math.min(window.innerWidth, window.innerHeight) < 700 ? 1000 : 1440));
   const now = useRef(doc.value);
   const aligner = useRef<Aligner | null>(null);
-  const run = useRef(0);
+  /** What the search has said during this visit. */
+  const answers = useRef(new Map<string, Match>());
   /** Whether the table shows each photo while its place is being looked for. */
   const following = useRef(false);
   const placed = useRef(onPlaced);
-  const meters = useRef(new Map<string, Meter>());
   const stored = useRef<unknown>(null);
   const begun = useRef(false);
   const goOn = useRef<(value: unknown) => void>(() => undefined);
@@ -53,17 +56,20 @@ export function useWork(onPlaced: (count: number) => void) {
   const [touched, setTouched] = useState(false);
   const [chosen, setChosen] = useState("");
   const chosenNow = useRef("");
-  const [busy, setBusy] = useState<Busy | null>(null);
+  /** How much of the new files is read, and of the search. */
+  const [reading, setReading] = useState<number | null>(null);
+  const [looking, setLooking] = useState<{ done: number; id: string } | null>(null);
+  const [settling, setSettling] = useState(false);
+  /** How many searches have come to their end. */
+  const [rounds, setRounds] = useState(0);
+  const busy = useMemo<Busy | null>(() => (reading !== null ? { what: "reading", done: reading } : looking && { what: "aligning", ...looking }), [reading, looking]);
   /** A placement while somebody still holds the photo. It becomes one step of the history when they let go. */
   const [live, setLive] = useState<{ id: string; place: Place } | null>(null);
-  const [pending, setPending] = useState<ReadonlyMap<string, Found>>(new Map());
-  /** Photos the search was not sure about. */
-  const [doubts, setDoubts] = useState<ReadonlySet<string>>(new Set());
   const [full, setFull] = useState(false);
-  /** Photos that are written, and whether others are on their way. */
-  const written = useRef(new Set<string>());
+  /** How often photos are being written right now. */
+  const writers = useRef(0);
   const [writing, setWriting] = useState(false);
-  const { set, reset } = doc;
+  const { set, amend, reset } = doc;
 
   useEffect(() => {
     now.current = doc.value;
@@ -84,6 +90,19 @@ export function useWork(onPlaced: (count: number) => void) {
     },
     [set],
   );
+  /** Puts in what the page has found out by itself. That is no step to undo. */
+  const fill = useCallback(
+    (make: (project: Project) => Project): void => {
+      const before = now.current;
+      const next = make(before);
+      if (next === before) return;
+      now.current = next;
+      // Somebody may have gone back a step at this very moment. Then it no longer applies.
+      amend((current) => (current === before ? next : current));
+      setTouched(true);
+    },
+    [amend],
+  );
 
   const draft = useDraft<Project>(
     projectKey,
@@ -98,132 +117,197 @@ export function useWork(onPlaced: (count: number) => void) {
 
   // ------------------------------------------------------------- lining up
 
+  const teach = useCallback(
+    (tool: Aligner, ...ids: string[]) => {
+      tool.only(...ids);
+      return Promise.all(
+        ids.map((id) => {
+          const photo = now.current.photos.find((one) => one.id === id);
+          const view = shelf.view(id);
+          return photo && view ? tool.learn(id, view, photo) : Promise.reject(new Error("The photo is gone"));
+        }),
+      );
+    },
+    [shelf],
+  );
+  /** Stops at once, even in the middle of a photo. What has been found stays. */
   const stop = useCallback(() => {
-    run.current += 1;
-    setBusy(null);
-    setPending(new Map());
-  }, []);
-  /** Stops at once, even in the middle of a photo. */
-  const cancel = useCallback(() => {
-    stop();
+    fill(restPhotos);
     aligner.current?.close();
     aligner.current = null;
-  }, [stop]);
+  }, [fill]);
   useEffect(
     () => () => {
-      run.current += 1;
       aligner.current?.close();
       aligner.current = null;
     },
     [],
   );
 
-  const align = useCallback(
-    async (project: Project, wanted: readonly string[], back?: string) => {
-      const [first] = project.photos;
-      const list = project.photos.slice(1).filter(({ id }) => wanted.includes(id));
-      if (!first || !list.length) return;
-      stop();
-      const mine = run.current;
-      const active = () => mine === run.current;
-      aligner.current ??= new Aligner();
-      const tool = aligner.current;
-      const others = project.photos.slice(1).filter((photo) => photo.found && !wanted.includes(photo.id));
-      const known = new Map(others.map((photo) => [photo.id, photo.found ?? still]));
-      const ids = project.photos.map(({ id }) => id).filter((id) => id === first.id || known.has(id) || wanted.includes(id));
-      const started = new Map(project.photos.map((photo) => [photo.id, photo.place]));
-      const teach = (id: string) => {
-        const photo = project.photos.find((one) => one.id === id);
-        const view = shelf.view(id);
-        return photo && view ? tool.learn(id, view, photo) : Promise.reject(new Error("The photo is gone"));
+  // Whatever is to be looked for is noted in the project. So this goes on by itself after a
+  // step back or forward, in the next visit, and with photos that come or go in between.
+  const seeking = doc.value.photos.some((photo) => photo.seeking);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a photo that comes just as a search ends needs another one
+  useEffect(() => {
+    if (!ready || !seeking || settling) return;
+    aligner.current ??= new Aligner();
+    const tool = aligner.current;
+    let active = true;
+    let asking = false;
+    const halted = () => !active || aligner.current !== tool;
+    const run = async () => {
+      const asked = new Set<string>();
+      const back = chosenNow.current;
+      const say = (id: string, part: number) => {
+        if (halted()) return;
+        const [first] = now.current.photos;
+        const share = (photo: Photo) => (!photo.seeking ? 1 : answers.current.has(between(first.id, photo.id)) ? 0.6 : photo.id === id ? part * 0.6 : 0);
+        const all = now.current.photos.filter((photo) => asked.has(photo.id));
+        setLooking({ done: Math.min(0.99, all.reduce((sum, photo) => sum + share(photo), 0) / Math.max(1, all.length)), id });
       };
-      const finished = new Set<string>();
-      const say = (id: string, part = 0) => {
-        if (active()) setBusy({ what: "aligning", done: Math.min(0.99, (finished.size + (finished.has(id) ? 0 : part)) / list.length), id });
-      };
+      const many = now.current.photos.filter((photo) => photo.seeking).length;
+      following.current = many > 1;
       // On a short roll there is time to watch every photo slide into place.
-      following.current = list.length > 1;
-      const glance = list.length > 10 || calm() ? 0 : 340;
-      let seen: Promise<unknown> = Promise.resolve();
-      say(list[0].id);
-      try {
-        const results = await lineUp({
-          ids,
-          known,
-          align: async (one, two) => {
-            await seen;
-            if (!active()) throw new Error("Stopped");
-            if (following.current) setChosen(two);
-            say(two);
-            await Promise.all([teach(one), teach(two)]);
-            return (await tool.align(one, two, "usual", (part) => say(two, part))).match;
-          },
-          report: (found) => {
-            if (!active()) return;
-            finished.add(found.id);
-            setPending((before) => new Map(before).set(found.id, found));
-            seen = pause(glance);
-          },
-        });
-        await seen;
-        const lights = new Map<string, Light>();
-        for (const { id, place, sure } of results) if (sure && active()) lights.set(id, (await tool.light(first.id, id, place)) ?? sameLight);
-        if (!active()) return;
-        const by = new Map(results.map((found) => [found.id, found]));
-        const put = (photo: Photo): Photo => {
-          const found = by.get(photo.id);
-          if (!found?.sure) return photo;
-          // Whoever moved the photo in the meantime knows better.
-          const same = started.get(photo.id) === photo.place;
-          return { ...photo, found: found.place, light: lights.get(photo.id) ?? null, place: same ? sane(found.place) : photo.place };
-        };
-        change((current) => (current.photos[0]?.id === first.id && lights.size ? { ...current, photos: current.photos.map(put) } : current));
-        if (following.current && back) setChosen(back);
-        const unsure = results.filter(({ sure }) => !sure);
-        setDoubts((before) => new Set([...[...before].filter((id) => !by.has(id)), ...unsure.map(({ id }) => id)]));
-        if (unsure.length)
-          toast(plural(unsure.length, "{count} photo did not find its place.", "{count} photos did not find their place."), {
-            id: "aligned",
-            description: t("No position was clearly better than all others. Move it by hand, or remove it if it shows something else."),
-          });
-        else placed.current(results.length);
-      } catch {
-        if (active()) toast.error(t("The alignment stopped."), { description: t("Try again, or move the photo by hand.") });
-      } finally {
-        if (active()) stop();
+      const glance = many > 10 || calm() ? 0 : 340;
+      const lights = new Map<string, Light>();
+      for (;;) {
+        for (const photo of now.current.photos) if (photo.seeking) asked.add(photo.id);
+        // The light is measured before a photo counts as found. After the last one nobody waits any more.
+        const soon = onward(now.current, answers.current).project.photos;
+        for (const { id, found, light } of soon) {
+          const pair = between(soon[0].id, id);
+          if (!asked.has(id) || !found || light || lights.has(pair)) continue;
+          asking = true;
+          await teach(tool, soon[0].id, id);
+          lights.set(pair, (await tool.light(soon[0].id, id, found)) ?? sameLight);
+          asking = false;
+          if (halted()) return;
+        }
+        const before = now.current;
+        const { project: next, ask } = onward(before, answers.current);
+        const [first] = next.photos;
+        fill(() => (next === before ? next : { ...next, photos: next.photos.map((photo) => (photo.found && !photo.light ? { ...photo, light: lights.get(between(first.id, photo.id)) ?? null } : photo)) }));
+        if (next !== before) await pause(glance);
+        if (!ask) {
+          if (now.current.photos.some((photo) => photo.seeking)) continue;
+          break;
+        }
+        if (halted()) return;
+        const [one, two] = ask;
+        if (following.current) setChosen(two);
+        say(two, 0);
+        asking = true;
+        await teach(tool, ...new Set([first.id, one, two]));
+        const { match } = await tool.align(one, two, "usual", (part) => say(two, part));
+        asking = false;
+        answers.current.set(between(one, two), match);
+        if (halted()) return;
       }
-    },
-    [change, shelf, stop],
-  );
+      setRounds((before) => before + 1);
+      const { photos } = now.current;
+      if (following.current && photos.some(({ id }) => id === back)) setChosen(back);
+      const mine = photos.filter(({ id }) => asked.has(id));
+      const unsure = mine.filter(({ found, guess }) => !found && guess).length;
+      if (unsure)
+        toast(plural(unsure, "{count} photo did not find its place.", "{count} photos did not find their place."), {
+          id: "aligned",
+          description: t("No position was clearly better than all others. Move it by hand, or remove it if it shows something else."),
+        });
+      else if (mine.some(({ found }) => found)) placed.current(mine.filter(({ found }) => found).length);
+    };
+    run()
+      .catch(() => {
+        if (halted()) return;
+        toast.error(t("The alignment stopped."), { description: t("Try again, or move the photo by hand.") });
+        stop();
+      })
+      .finally(() => {
+        if (active) setLooking(null);
+      });
+    return () => {
+      active = false;
+      setLooking(null);
+      if (!asking) return;
+      tool.close();
+      if (aligner.current === tool) aligner.current = null;
+    };
+  }, [ready, seeking, settling, rounds, fill, stop, teach]);
+
   /** Every photo that has no place yet, or all of them if all have one. */
   const alignAll = useCallback(() => {
-    const project = now.current;
-    const others = project.photos.slice(1);
-    const open = others.filter(({ found }) => !found);
-    void align(
-      project,
-      (open.length ? open : others).map(({ id }) => id),
-      chosenNow.current,
+    const others = now.current.photos.slice(1);
+    const open = others.filter(({ found, place }) => !found && apart(still, place) < close);
+    change((current) =>
+      seekPhotos(
+        current,
+        (open.length ? open : others).map(({ id }) => id),
+      ),
     );
-  }, [align]);
-  const alignOne = useCallback((id: string) => void align(now.current, [id]), [align]);
+  }, [change]);
+  const alignOne = useCallback((id: string) => void change((current) => seekPhotos(current, [id])), [change]);
+  /** Somebody has laid the photo about where it belongs. This does the last few pixels. */
+  const alignHere = useCallback(
+    async (id: string) => {
+      const [first, ...others] = now.current.photos;
+      const photo = others.find((one) => one.id === id);
+      if (!photo) return;
+      aligner.current ??= new Aligner();
+      const tool = aligner.current;
+      setSettling(true);
+      setLooking({ done: 0, id });
+      try {
+        await teach(tool, first.id, id);
+        const { match } = await tool.settle(first.id, id, photo.place, (part) => setLooking({ done: part * 0.95, id }));
+        const light = photo.light ?? (await tool.light(first.id, id, match.place)) ?? sameLight;
+        const there = now.current.photos;
+        // Whoever moved it in the meantime knows better.
+        if (there[0]?.id !== first.id || there.find((one) => one.id === id)?.place !== photo.place) return;
+        const place = sane(match.place);
+        if (match.sure) change((current) => changePhoto(current, id, { place, found: place, guess: null, light }));
+        else toast(t("Nothing fits well close to this position."), { id: "aligned", description: t("Move the photo closer to its place and try again.") });
+      } catch {
+        if (aligner.current === tool) toast.error(t("The alignment stopped."), { description: t("Try again, or move the photo by hand.") });
+      } finally {
+        setLooking(null);
+        setSettling(false);
+      }
+    },
+    [change, teach],
+  );
 
   // ------------------------------------------------------------- photos in
+
+  const show = useCallback((project: Project) => setChosen(project.photos[1]?.id ?? project.photos[0]?.id ?? ""), []);
+  /** Says that own work was replaced, and how it comes back. */
+  const madeRoom = useCallback(
+    (before: Project) => {
+      if (!before.photos.length || isSample(before)) return;
+      // By now the new photos may have been moved, so one step back would not be enough.
+      const back = () => {
+        change(() => before);
+        show(before);
+      };
+      toast(t("Your earlier project made room."), { id: "room", description: t("Undo brings it back."), action: { label: t("Undo"), onClick: back }, duration: 20_000 });
+    },
+    [change, show],
+  );
 
   const add = useCallback(
     async (files: File[], anew = false) => {
       const packed = files.find((file) => file.name.toLowerCase().endsWith(`.${projectEnding}`));
       if (packed) {
-        setBusy({ what: "reading", done: 0 });
+        setReading(0);
         try {
           const { project, lost } = await unpackProject(packed, shelf);
-          cancel();
+          const before = now.current;
           change(() => project);
-          setChosen(project.photos[1]?.id ?? project.photos[0].id);
-          if (lost) toast.error(plural(lost, "{count} photo in this project could not be read.", "{count} photos in this project could not be read."));
+          show(project);
+          madeRoom(before);
+          if (lost.length) toast.error(plural(lost.length, "{count} photo in this project could not be read.", "{count} photos in this project could not be read."), { description: lost.join(", ") });
         } catch {
-          setBusy(null);
           toast.error(t("{name} is not a project of this app.", { name: packed.name }), { description: t("Choose a file that was saved here with “Save project”.") });
+        } finally {
+          setReading(null);
         }
         return;
       }
@@ -234,39 +318,35 @@ export function useWork(onPlaced: (count: number) => void) {
       const failed: { name: string; why: string }[] = [];
       const list = files.slice(0, room);
       for (const [index, file] of list.entries()) {
-        setBusy({ what: "reading", done: index / list.length });
+        setReading(index / list.length);
         try {
           const { blob, size, day, view } = await open(file, shelf.longest);
           const id = crypto.randomUUID();
           shelf.put(id, blob, size, view);
-          photos.push(newPhoto(id, file.name, size, day));
+          photos.push({ ...newPhoto(id, file.name, size, day), seeking: true });
         } catch (error) {
           failed.push({ name: file.name, why: error instanceof PhotoError ? error.message : "The photo could not be read. The file may be damaged." });
         }
       }
-      setBusy(null);
+      setReading(null);
       if (failed.length)
         toast.error(failed.length === 1 ? t("{name} could not be opened.", { name: failed[0].name }) : plural(failed.length, "{count} photo could not be opened.", "{count} photos could not be opened."), { description: t(failed[0].why) });
       if (files.length > room) toast.error(t("A project holds {count} photos.", { count: most }), { description: plural(files.length - room, "{count} photo was left out.", "{count} photos were left out.") });
       if (!photos.length) return;
       // Several at once come in any order. The oldest one belongs at the start.
       photos.sort((a, b) => (a.day && b.day ? a.day.localeCompare(b.day) : 0) || a.name.localeCompare(b.name, undefined, { numeric: true }));
-      cancel();
       const next = change((current) => {
-        if (!replace) return addPhotos(current, photos);
-        const fresh = blank();
-        return addPhotos({ ...fresh, output: { ...fresh.output, kind: photos.length > 2 ? "video" : "page" } }, photos);
+        const { photos: old, output } = replace ? blank() : current;
+        // As long as nobody has chosen a length, there is time for every photo.
+        const seconds = output.seconds === lengthFor(old.length) ? lengthFor(old.length + photos.length) : output.seconds;
+        if (!replace) return addPhotos({ ...current, output: { ...output, seconds } }, photos);
+        return addPhotos({ ...blank(), output: { ...output, kind: photos.length > 2 ? "video" : "page", seconds } }, photos);
       });
       const first = next.photos[0].id;
-      const shown = (photos.find(({ id }) => id !== first) ?? photos[0]).id;
-      setChosen(shown);
-      void align(
-        next,
-        photos.map(({ id }) => id),
-        shown,
-      );
+      setChosen((photos.find(({ id }) => id !== first) ?? photos[0]).id);
+      if (anew) madeRoom(before);
     },
-    [align, cancel, change, shelf],
+    [change, madeRoom, shelf, show],
   );
   const take = useCallback(
     (files: File[]) => {
@@ -277,16 +357,20 @@ export function useWork(onPlaced: (count: number) => void) {
   );
 
   const startAgain = useCallback(async () => {
-    cancel();
     try {
       const fresh = await sampleRoll(shelf);
+      const before = now.current;
       change(() => fresh);
       setChosen(sampleId("roll-3"));
-      toast(t("The sample photos are back."), { action: { label: t("Undo"), onClick: doc.undo } });
+      const back = () => {
+        change(() => before);
+        show(before);
+      };
+      toast(t("The sample photos are back."), { id: "room", action: { label: t("Undo"), onClick: back }, duration: 12_000 });
     } catch {
       toast.error(t("The sample photos did not load."), { description: t("Check your connection and try again.") });
     }
-  }, [cancel, change, shelf, doc.undo]);
+  }, [change, shelf, show]);
 
   // ------------------------------------------------------------- opening
 
@@ -294,39 +378,30 @@ export function useWork(onPlaced: (count: number) => void) {
     if (!draft.ready || begun.current) return;
     begun.current = true;
     const start = async () => {
-      const [handed, saved] = [await takeHanded(), check(stored.current)];
+      const [handed, saved] = [await waiting(), check(stored.current)];
       const old = saved ? await bring(saved, shelf, storedBlob) : null;
       const own = old?.project.photos.length ? old.project : null;
       if (own) {
         reset(own);
         now.current = own;
         // Nothing has changed yet, unless a photo is gone.
-        setTouched(Boolean(old?.lost));
-        setChosen(own.photos[1]?.id ?? own.photos[0].id);
+        setTouched(Boolean(old?.lost.length));
+        show(own);
       }
-      const madeRoom = () => {
-        if (!own || isSample(own)) return;
-        // By now the new photos may have been lined up, so one step back would not be enough.
-        const back = () => {
-          cancel();
-          change(() => own);
-          setChosen(own.photos[1]?.id ?? own.photos[0].id);
-        };
-        toast(t("Your earlier project made room."), { description: t("Undo brings it back."), action: { label: t("Undo"), onClick: back }, duration: 20_000 });
-      };
-      if (old?.lost) sayLost(old.lost);
+      if (old?.lost.length) sayLost(old.lost);
       if (handed && "samples" in handed) {
         const list = handed.samples.map(({ file, day, place }, index) => ({ file, day, more: index ? { place, found: still } : {} }));
         const fresh = await samples(shelf, list);
         if (own) {
           change(() => fresh);
-          madeRoom();
+          madeRoom(own);
         } else {
           reset(fresh);
           now.current = fresh;
           setTouched(true);
         }
         setChosen(fresh.photos[1].id);
+        await arrived();
       } else if (!own && !handed) {
         const roll = await sampleRoll(shelf);
         reset(roll);
@@ -339,7 +414,8 @@ export function useWork(onPlaced: (count: number) => void) {
         .catch(() => undefined);
       if (handed && "files" in handed) {
         await add(handed.files, true);
-        madeRoom();
+        // Until the photos lie in their own place, this was the only copy of them.
+        await keepPhotos(ownIds(now.current), (id) => shelf.blob(id)).then(arrived, () => undefined);
       }
     };
     start()
@@ -348,7 +424,7 @@ export function useWork(onPlaced: (count: number) => void) {
         toast.error(t("The sample photos did not load."), { description: t("You can still add your own.") });
       })
       .finally(opening.start);
-  }, [draft.ready, shelf, add, cancel, change, reset, opening]);
+  }, [draft.ready, shelf, add, change, madeRoom, reset, show, opening]);
 
   // Two tabs may have changed the project. The kit keeps both versions and offers the other one.
   useEffect(() => {
@@ -356,41 +432,39 @@ export function useWork(onPlaced: (count: number) => void) {
       const next = async () => {
         const theirs = check(value);
         if (!theirs) return;
-        setBusy({ what: "reading", done: 0 });
-        const { project, lost } = await bring(theirs, shelf, storedBlob);
-        cancel();
-        change(() => project);
-        setChosen(project.photos[1]?.id ?? project.photos[0]?.id ?? "");
-        if (lost) sayLost(lost);
+        setReading(0);
+        try {
+          const { project, lost } = await bring(theirs, shelf, storedBlob);
+          change(() => project);
+          show(project);
+          if (lost.length) sayLost(lost);
+        } finally {
+          setReading(null);
+        }
       };
       queue.current = queue.current.then(next, next);
     };
-  }, [cancel, change, shelf]);
+  }, [change, shelf, show]);
 
-  // Photos are written once, the project itself after every change.
+  // Photos are written once and right away, the project itself after every change.
+  const own = ownIds(doc.value).join();
+  // When there was no room for them, every change is another chance.
+  const again = full ? doc.value : null;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: another chance after a change
   useEffect(() => {
-    if (!ready || !touched) return;
-    const ids = ownIds(doc.value);
-    let active = true;
-    if (ids.some((id) => !written.current.has(id))) setWriting(true);
-    const timer = setTimeout(() => {
-      keepPhotos(ids, (id) => shelf.blob(id))
-        .then(
-          () => {
-            for (const id of ids) written.current.add(id);
-            setFull(false);
-          },
-          () => setFull(true),
-        )
-        .then(() => {
-          if (active) setWriting(false);
-        });
-    }, 250);
-    return () => {
-      active = false;
-      clearTimeout(timer);
-    };
-  }, [doc.value, ready, touched, shelf]);
+    if (!ready || !touched || !own) return;
+    writers.current += 1;
+    setWriting(true);
+    keepPhotos(own.split(","), (id) => shelf.blob(id))
+      .then(
+        () => setFull(false),
+        () => setFull(true),
+      )
+      .then(() => {
+        writers.current -= 1;
+        setWriting(writers.current > 0);
+      });
+  }, [own, again, ready, touched, shelf]);
 
   // ------------------------------------------------------------- what is shown
 
@@ -402,57 +476,26 @@ export function useWork(onPlaced: (count: number) => void) {
     0,
     photos.findIndex(({ id }) => id === chosen),
   );
-  /** With what the search has found so far. */
-  const settled = useMemo<Project>(() => {
-    const base = usable(doc.value);
-    if (!pending.size) return base;
-    return {
-      ...base,
-      photos: base.photos.map((photo, index) => {
-        const found = pending.get(photo.id);
-        return index && found?.sure ? { ...photo, place: found.place } : photo;
-      }),
-    };
-  }, [doc.value, pending]);
-  /** And with the photo that somebody is holding. */
+  const settled = useMemo<Project>(() => usable(doc.value), [doc.value]);
+  /** With the photo that somebody is holding. */
   const project = useMemo<Project>(() => (live ? changePhoto(settled, live.id, { place: live.place }) : settled), [settled, live]);
 
-  const meterOf = useCallback(
-    (photo: Photo): Meter | null => {
-      const known = meters.current.get(photo.id);
-      if (known) return known;
-      const view = shelf.view(photo.id);
-      if (!view) return null;
-      const { data, width, height } = pixelsOf(view, view, 360);
-      const made = meter(luma(data, width, height), photo);
-      meters.current.set(photo.id, made);
-      return made;
-    },
-    [shelf],
-  );
-  const [first] = photos;
   const photo = photos[selected];
-  const best = selected ? (pending.get(photo.id)?.sure ? pending.get(photo.id)?.place : photo.found) : null;
-  /** Measures the selected photo against its best place. */
-  const measure = useMemo(() => {
-    if (!best || !first || !photo) return null;
-    const [one, two] = [meterOf(first), meterOf(photo)];
-    return one && two ? gauge(one, two, best) : null;
-  }, [best, first, photo, meterOf]);
+  const best = selected ? photo.found : null;
+  /** How close a placement of the selected photo is to its best one. */
+  const measure = useMemo(() => best && ((place: Place) => scoreOf(place, best)), [best]);
 
   const stateOf = useCallback(
     (index: number): State => {
       const one = project.photos[index];
       if (!index || !one) return "first";
-      if (busy?.what === "aligning" && busy.id === one.id) return "looking";
-      const found = pending.get(one.id);
-      const place = found ? found.sure && found.place : one.found;
-      if (place) return apart(place, one.place) < close ? "placed" : "moved";
+      if (looking?.id === one.id) return "looking";
+      if (one.found) return apart(one.found, one.place) < close ? "placed" : "moved";
       // Nobody knows its best place, so what was done by hand counts.
       if (apart(still, one.place) >= close) return "manual";
-      return found || doubts.has(one.id) ? "unsure" : "waiting";
+      return one.guess && !one.seeking ? "unsure" : "waiting";
     },
-    [project, busy, pending, doubts],
+    [project, looking],
   );
 
   // The light can be asked for before every photo has been measured.
@@ -469,18 +512,17 @@ export function useWork(onPlaced: (count: number) => void) {
     const measureAll = async () => {
       const found = new Map<string, Light>();
       for (const other of missing) {
-        const [a, b] = [shelf.view(one.id), shelf.view(other.id)];
-        if (!a || !b) continue;
-        await Promise.all([tool.learn(one.id, a, one), tool.learn(other.id, b, other)]);
+        if (!active) return;
+        await teach(tool, one.id, other.id);
         found.set(other.id, (await tool.light(one.id, other.id, other.place)) ?? sameLight);
       }
-      if (active) change((current) => ({ ...current, photos: current.photos.map((other) => (found.has(other.id) ? { ...other, light: found.get(other.id) ?? null } : other)) }), "light");
+      if (active) fill((current) => ({ ...current, photos: current.photos.map((other) => (found.has(other.id) ? { ...other, light: found.get(other.id) ?? null } : other)) }));
     };
     measureAll().catch(() => undefined);
     return () => {
       active = false;
     };
-  }, [light, busy, shelf, change]);
+  }, [light, busy, fill, teach]);
 
   return {
     doc,
@@ -502,37 +544,38 @@ export function useWork(onPlaced: (count: number) => void) {
     measure,
     change,
     /** Moves a photo while it is held. */
-    hold: useCallback((id: string, place: Place) => setLive({ id, place: sane(place) }), []),
+    hold: useCallback((id: string, place: Place) => {
+      // From now on the table shows this photo, whatever is being looked for.
+      following.current = false;
+      setLive({ id, place: sane(place) });
+    }, []),
     /** Lets go of it. */
     drop: useCallback(
       (id: string, place: Place, label?: string) => {
         setLive(null);
-        change((current) => (current.photos[0]?.id === id ? current : changePhoto(current, id, { place: sane(place) })), label);
+        change((current) => {
+          const at = current.photos.findIndex((one) => one.id === id);
+          if (at < 1) return current;
+          const [old, to] = [current.photos[at].place, sane(place)];
+          // Whoever only touches it has not moved it.
+          if (old.x === to.x && old.y === to.y && old.scale === to.scale && old.angle === to.angle) return current;
+          return changePhoto(current, id, { place: to, seeking: false });
+        }, label);
       },
       [change],
     ),
-    align: { all: alignAll, one: alignOne, stop: cancel },
+    align: { all: alignAll, one: alignOne, here: alignHere, stop },
     take,
-    move: useCallback(
-      (id: string, to: number) => {
-        cancel();
-        change((current) => movePhoto(current, id, to));
-      },
-      [cancel, change],
-    ),
+    move: useCallback((id: string, to: number) => void change((current) => movePhoto(current, id, to)), [change]),
     remove: useCallback(
       (id: string) => {
-        cancel();
         const at = now.current.photos.findIndex((one) => one.id === id);
         const next = change((current) => removePhoto(current, id));
         setChosen(next.photos[Math.min(at, next.photos.length - 1)]?.id ?? "");
       },
-      [cancel, change],
+      [change],
     ),
-    sort: useCallback(() => {
-      cancel();
-      change(sortByDay);
-    }, [cancel, change]),
+    sort: useCallback(() => void change(sortByDay), [change]),
     startAgain,
     saveProject: useCallback(async () => {
       try {
@@ -545,6 +588,8 @@ export function useWork(onPlaced: (count: number) => void) {
     unkept: draft.refused || full,
     savedAt: draft.savedAt,
     saving: draft.pending || writing,
+    /** Photos are on their way into the storage. Whoever leaves now loses them. */
+    writing,
   };
 }
 export type Work = ReturnType<typeof useWork>;
