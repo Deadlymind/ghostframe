@@ -12,6 +12,7 @@ const questions = [
   ["Why is part of my photo cut off?", "Photos taken by hand never cover quite the same area. The picture is cut to the part that all of them share. If you want to keep everything, choose black or white edges under Output."],
   ["How many photos fit into one project?", "36, as on a roll of film. Each file may have up to 35 MB. Photos with more than 4096 pixels on the longer side are reduced to that."],
   ["Which files can I open and save?", "Open: PNG, JPEG, WebP, AVIF and GIF, and HEIC where the browser can read it. Save: a comparison page as HTML, videos as MP4 (WebM in browsers without an MP4 encoder), pictures and contact sheets as JPEG or PNG, and all aligned photos in a ZIP file."],
+  ["Can I make one group photo out of several shots?", "Half of it. Line the shots up here and save them as aligned photos. They then lie exactly on top of each other, and a picture editor with layers can take the best face from each one. GhostFrame does not blend faces and does not remove people."],
   ["Do I need camera access?", "No. You can work entirely from saved photos. Camera access is only needed for a new capture."],
   ["How do I keep my work?", "The editor remembers your last project on this device. To keep it for longer or move it to another computer, save it as a project file. It holds the photos, their positions and all settings."],
   ["Where are my files processed?", "On your device, inside this browser tab. Nothing is uploaded, so it also works without a connection."],

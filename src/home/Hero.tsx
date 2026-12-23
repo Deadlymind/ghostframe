@@ -94,6 +94,12 @@ export function Hero() {
   const aligner = useRef<Aligner | null>(null);
   const size = useSize(stage);
   const [state, setState] = useState<State>("loading");
+  /** The same, known at once: a key or a finger may come before the page is drawn anew. */
+  const now = useRef<State>("loading");
+  const turnTo = useCallback((next: State) => {
+    now.current = next;
+    setState(next);
+  }, []);
   const [score, setScore] = useState(0);
   const [line, setLine] = useState(50);
   const [progress, setProgress] = useState(0);
@@ -232,9 +238,9 @@ export function Hero() {
       strength.current = t;
       draw();
     });
-    setState("apart");
+    turnTo("apart");
     await glide(apart, 620);
-  }, [animate, draw, glide, put]);
+  }, [animate, draw, glide, put, turnTo]);
 
   useEffect(() => {
     setMissing(false);
@@ -273,7 +279,7 @@ export function Hero() {
     // The line waits in the middle. From now on it belongs to whoever takes it, even before the shutter opens again.
     split.current = 0.5;
     setLine(50);
-    setState("matched");
+    turnTo("matched");
     if (!(await animate(190, (t) => {
       shutter.current = 1 - t * t;
       draw();
@@ -283,11 +289,11 @@ export function Hero() {
       shutter.current = 1 - (1 - t) ** 2;
       draw();
     });
-  }, [animate, draw]);
+  }, [animate, draw, turnTo]);
 
   const settle = useCallback(async () => {
     const look = view();
-    if (!pictures.current || !look || !about(place.current)) return;
+    if (now.current !== "apart" || !pictures.current || !look || !about(place.current)) return;
     const pin = onto(place.current, mark);
     if (Math.hypot(pin.x - mark.x, pin.y - mark.y) * look.k > onTop) return;
     // Slow enough to see how the last turn makes the headline sharp. Another key in the meantime means that somebody is still at it.
@@ -297,14 +303,16 @@ export function Hero() {
   const takeApart = () => {
     colours.current = false;
     shutter.current = 1;
-    setState("apart");
+    turnTo("apart");
     void glide(apart, 420);
   };
 
   const search = async () => {
     const source = pictures.current;
-    if (!source || state !== "apart") return;
-    setState("searching");
+    if (!source || now.current !== "apart") return;
+    // The photo may still be on its way.
+    run.current += 1;
+    turnTo("searching");
     setProgress(0);
     try {
       aligner.current ??= new Aligner();
@@ -314,7 +322,7 @@ export function Hero() {
       const { match } = await aligner.current.align(first.file, second.file, "usual", setProgress);
       if (await glide(match.place, 520)) await shut();
     } catch {
-      setState("apart");
+      turnTo("apart");
       toast.error(t("The alignment stopped."), { description: t("Try again, or move the photo by hand.") });
     }
   };
@@ -331,11 +339,15 @@ export function Hero() {
     begin: () => {
       run.current += 1;
     },
-    change: put,
+    // A finger may still be down when the search is started with the other hand.
+    change: (next) => {
+      if (now.current === "apart") put(next);
+    },
     end: () => void settle(),
   });
   const free = state === "apart";
   const grab = (event: PointerEvent, part: "move" | "turn") => {
+    if (now.current !== "apart") return;
     event.stopPropagation();
     grip[part].onPointerDown(event);
     // From now on the keys belong to the photo.
@@ -347,7 +359,7 @@ export function Hero() {
   const press = (event: KeyboardEvent) => {
     event.currentTarget.removeAttribute("data-by-hand");
     const look = view();
-    if (!free || !look) return;
+    if (now.current !== "apart" || !look) return;
     const next = nudge(event, place.current, onto(place.current, mark), 2 / look.k);
     if (!next) return;
     event.preventDefault();
@@ -386,9 +398,7 @@ export function Hero() {
       <div
         ref={stage}
         className="hero-stage"
-        onPointerDown={(event) => {
-          if (free) grab(event, "move");
-        }}
+        onPointerDown={(event) => grab(event, "move")}
         onPointerMove={grip.move.onPointerMove}
         onPointerUp={grip.move.onPointerUp}
         onPointerCancel={grip.move.onPointerCancel}
@@ -416,19 +426,13 @@ export function Hero() {
               aria-describedby={hint}
               onKeyDown={press}
               onBlur={(event) => event.currentTarget.removeAttribute("data-by-hand")}
-              onKeyUp={() => {
-                if (free) void settle();
-              }}
-              onPointerDown={(event) => {
-                if (free) grab(event, "move");
-              }}
+              onKeyUp={() => void settle()}
+              onPointerDown={(event) => grab(event, "move")}
             >
               <RingMark kind="second" />
               <span
                 className="mark-knob"
-                onPointerDown={(event) => {
-                  if (free) grab(event, "turn");
-                }}
+                onPointerDown={(event) => grab(event, "turn")}
               />
             </div>
           </>

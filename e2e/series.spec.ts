@@ -310,20 +310,23 @@ test.describe("a whole roll of film on a phone", () => {
     for (let step = 1; step <= 40; step += 1) await send("touchMove", [[x + step, y + step / 2]]);
     await send("touchEnd", []);
     const times = await page.evaluate(() => (window as unknown as { times: number[] }).times.slice(1).sort((a, b) => a - b));
+    const tell = (sheet?: number) =>
+      report("roll-of-36", {
+        makingThePhotos: `${((made - began) / 1000).toFixed(1)} s`,
+        readingThem: `${((read - made) / 1000).toFixed(1)} s`,
+        liningThemUp: `${((found - read) / 1000).toFixed(1)} s`,
+        megabytesOfCanvas: { atTheTable: table, afterLookingThrough: seen, onTheContactSheet: sheet },
+        millisecondsForOnePictureWhileDragging: { middle: times[times.length >> 1], slowest: times.at(-1) },
+      });
+    tell();
     await page.getByRole("tab", { name: "Output" }).tap();
-    // The bar for playing the video comes in above the list, and the list moves down.
-    await settle(page, 500);
-    await page.getByRole("radio", { name: /^Contact sheet/ }).check({ force: true });
+    const choice = page.getByRole("radio", { name: /^Contact sheet/ });
+    await page.locator("label").filter({ has: choice }).tap();
+    await expect(choice).toBeChecked();
     await settle(page, 800);
     await shoot(page, "ghostframe-phone-36-sheet");
     const sheet = await memory();
-    report("roll-of-36", {
-      makingThePhotos: `${((made - began) / 1000).toFixed(1)} s`,
-      readingThem: `${((read - made) / 1000).toFixed(1)} s`,
-      liningThemUp: `${((found - read) / 1000).toFixed(1)} s`,
-      megabytesOfCanvas: { atTheTable: table, afterLookingThrough: seen, onTheContactSheet: sheet },
-      millisecondsForOnePictureWhileDragging: { middle: times[times.length >> 1], slowest: times.at(-1) },
-    });
+    tell(sheet);
     // 36 views of 1,000 pixels take 108 of them. Phones give a page 256 to 384 megabytes.
     for (const size of [table, seen, sheet]) expect(size).toBeLessThan(200);
     expect(problems).toEqual([]);
