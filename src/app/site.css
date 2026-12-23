@@ -341,6 +341,12 @@
   line-height: 1.38;
   letter-spacing: normal;
 }
+/* The button for the design needs room, and Russian has the longest words here. */
+@media (max-width: 1340px) {
+  :lang(ru) .site-guide span {
+    display: none;
+  }
+}
 @media (max-width: 1100px) {
   .site-top .row {
     gap: 6px;
