@@ -207,7 +207,7 @@ export function OutputPanel({ work, levelling, onLevel }: Props) {
         </div>
         {output.kind !== "video" && output.kind !== "page" && (
           <Choice<Output["file"]>
-            label="Format"
+            label={t("Format")}
             value={output.file}
             onChange={(file) => set({ file })}
             options={[
