@@ -34,9 +34,12 @@
   position: absolute;
   inset-block-start: clamp(18px, 5.2svh, 60px);
   inset-inline-start: clamp(16px, 2.6vw, 40px);
-  width: min(8.6em, 100% - 32px);
   margin: 0;
-  font-size: clamp(46px, min(7.4vw, 13.2svh), 124px);
+  --size: clamp(46px, min(7.4vw, 13.2svh), 124px);
+  --room: 100cqw - 36px;
+  /* No letter is wider than 0.62 of the size, and the longest word stays in one piece. */
+  width: min(max(8.6em, var(--letters, 6) * 0.62em), 100% - 32px);
+  font-size: min(var(--size), (var(--room)) / (var(--letters, 6) * 0.62));
   font-weight: 800;
   line-height: 0.93;
   letter-spacing: -0.045em;
@@ -47,6 +50,7 @@
 /* Read from right to left, it still stands on the sky and not on the tree. The same shape as "narrow" in Hero.tsx. */
 @container (min-aspect-ratio: 11 / 10) {
   .hero :is(h1, .hero-copy):dir(rtl) {
+    --room: 47cqw - 44px;
     inset-inline: 53% clamp(16px, 2.6vw, 40px);
     width: auto;
   }
@@ -54,20 +58,25 @@
 @container (max-aspect-ratio: 11 / 10) {
   /* The red copy lies further to the right. There it must not leave the screen. */
   .hero :is(h1, .hero-copy):dir(rtl) {
+    --room: 85cqw - 20px;
     inset-inline-start: 15cqw;
     width: calc(85cqw - 16px);
   }
 }
 @container (max-width: 560px) {
   .hero :is(h1, .hero-copy):dir(rtl) {
-    font-size: clamp(40px, min(12cqw, 8.4cqh), 72px);
+    --size: clamp(40px, min(12cqw, 8.4cqh), 72px);
   }
 }
 /* An upright tablet has a lot of sky, and so room for larger words. */
 @container (max-aspect-ratio: 11 / 10) and (min-width: 561px) {
   .hero :is(h1, .hero-copy) {
-    font-size: clamp(60px, min(12.4cqw, 10.4cqh), 124px);
+    --size: clamp(60px, min(12.4cqw, 10.4cqh), 124px);
   }
+}
+html:not([lang="en"]) .hero-copy {
+  overflow-wrap: anywhere;
+  hyphens: auto;
 }
 .hero-copy {
   color: var(--second);
@@ -224,7 +233,7 @@
 @media (max-width: 560px) {
   .hero h1,
   .hero-copy {
-    font-size: clamp(42px, min(14.4vw, 9svh), 76px);
+    --size: clamp(42px, min(14.4vw, 9svh), 76px);
   }
   .console {
     gap: 10px 16px;

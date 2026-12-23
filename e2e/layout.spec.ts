@@ -24,12 +24,14 @@ const cramped = (page: Page): Promise<string[]> =>
 
 test.beforeEach(({ page }) => page.emulateMedia({ reducedMotion: "reduce" }));
 
+const copies = ".hero-copy, .hero h1, .title span, .title h1";
+
 test("sets both copies of a headline alike in every script", async ({ page }) => {
   for (const lang of ["ar", "hi", "ja", "vi"]) {
     for (const path of ["/", "/guide/"]) {
       await page.goto(`${path}?lang=${lang}`);
       await page.waitForFunction((wanted) => document.documentElement.lang === wanted, lang);
-      const [one, two, ...others] = await page.locator(".hero-copy, .hero h1, .title span, .title h1").evaluateAll((all) =>
+      const [one, two, ...others] = await page.locator(copies).evaluateAll((all) =>
         all.map((element) => {
           const { fontFamily, fontSize, lineHeight, letterSpacing } = getComputedStyle(element);
           return [fontFamily, fontSize, lineHeight, letterSpacing, (element as HTMLElement).offsetWidth];
@@ -38,6 +40,23 @@ test("sets both copies of a headline alike in every script", async ({ page }) =>
       expect(two, `${path} in ${lang}`).toEqual(one);
       expect(others).toEqual([]);
     }
+  }
+});
+
+test("keeps the longest word of a headline in one piece on a small phone", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  for (const [lang, path] of [
+    ["ru", "/privacy/"],
+    ["uk", "/privacy/"],
+    ["fr", "/guide/"],
+  ]) {
+    await page.goto(`${path}?lang=${lang}`);
+    await page.waitForFunction((wanted) => document.documentElement.lang === wanted, lang);
+    await settle(page);
+    // One word, so one line, in both copies.
+    const lines = await page.locator(copies).evaluateAll((all) => all.map((element) => Math.round((element as HTMLElement).offsetHeight / Number.parseFloat(getComputedStyle(element).lineHeight))));
+    expect(lines, `${path} in ${lang}`).toEqual([1, 1]);
+    expect(await overflow(page), `${path} in ${lang}`).toEqual([]);
   }
 });
 

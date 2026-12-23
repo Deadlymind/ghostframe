@@ -17,6 +17,7 @@ import { monthText } from "@/output/words";
 import { nudge, useGrip } from "@/ui/grip";
 import { RingMark } from "@/ui/Ring";
 import { calm, inkOf, sharpen, useSize } from "@/ui/size";
+import { letters } from "@/ui/Title";
 import { useLocale } from "@/use-locale";
 import { iris } from "./iris";
 import { sample, sizeOf } from "./sample";
@@ -393,7 +394,7 @@ export function Hero() {
   const matched = state === "matched";
   const [july, january] = [monthText(first.day, language), monthText(second.day, language)];
   return (
-    <section ref={root} className="hero" data-state={state} aria-labelledby="hero-title" style={{ "--sharp": 0, "--score": 0 } as CSSProperties}>
+    <section ref={root} className="hero" data-state={state} aria-labelledby="hero-title" style={{ "--sharp": 0, "--score": 0, "--letters": letters(t("Before and after, lined up.")) } as CSSProperties}>
       {intake.field}
       <div
         ref={stage}

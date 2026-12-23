@@ -8,7 +8,8 @@
 .title {
   position: relative;
   max-width: 13em;
-  font-size: clamp(46px, 9vw, 136px);
+  /* No letter is wider than 0.62 of the size, and the longest word stays in one piece. */
+  font-size: min(clamp(46px, 9vw, 136px), (100vw - 40px) / (var(--letters, 8) * 0.62));
   font-weight: 800;
   line-height: 0.94;
   letter-spacing: -0.045em;
@@ -26,6 +27,11 @@
   color: var(--second);
   transform: translate(0.03em, -0.02em) rotate(-1.3deg);
   transform-origin: 0 100%;
+}
+/* Both copies change lines at the same place: language.css knows only the heading. */
+html:not([lang="en"]) .title span {
+  overflow-wrap: anywhere;
+  hyphens: auto;
 }
 .title h1 {
   position: relative;
