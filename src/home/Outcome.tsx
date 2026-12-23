@@ -37,7 +37,7 @@ async function work(): Promise<{ project: Project; shelf: Shelf }> {
       const answer = await fetch(addressOfSample(file));
       if (!answer.ok) throw new Error(`${file}: ${answer.status}`);
       const size = await shelf.restore(file, await answer.blob());
-      return { id: file, name: `${file}.webp`, label: "", day, ...size, place: still, found: null, light: null };
+      return { id: file, name: `${file}.webp`, label: "", day, ...size, place: still, found: null, guess: null, seeking: false, light: null };
     }),
   );
   const project = blank();

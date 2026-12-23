@@ -36,11 +36,15 @@ describe("a project", () => {
     expect(removePhoto(removePhoto(less, "b"), "c").photos).toEqual([]);
   });
   it("looks for all photos again when nobody knows where the new first one lies", () => {
-    const next = movePhoto(three(), "c", 0);
+    const next = movePhoto(addPhotos(blank(), [photo("a"), photo("b", b, { found: b, light: { red: 0.4, green: 0.2, blue: 0 } }), photo("c")]), "c", 0);
     expect(next.photos.map(({ id }) => id)).toEqual(["c", "a", "b"]);
     expect(next.photos[0]).toMatchObject({ place: { ...still }, seeking: false });
     // What was found, was found on another photo.
     for (const { found, seeking, light } of next.photos.slice(1)) expect([found, seeking, light]).toEqual([null, true, null]);
+    // Somebody has laid this one there by hand. That holds.
+    const byHand = movePhoto(three(), "c", 0);
+    expect(byHand.photos.some(({ seeking }) => seeking)).toBe(false);
+    expect(apart(between(byHand, "c", "a"), between(three(), "c", "a"))).toBeLessThan(1e-12);
     // As long as nobody has asked for it, nothing starts by itself.
     const fresh = addPhotos(blank(), [photo("a"), photo("b"), photo("c")]);
     expect(movePhoto(fresh, "c", 0).photos.map(({ place, seeking }) => [place, seeking])).toEqual([[still, false], [still, false], [still, false]]);
