@@ -230,3 +230,11 @@
 .bottom a {
   padding-block: 4px;
 }
+
+/* "Конфиденциальность" stays whole in the menu of the smallest phones. */
+@media (max-width: 345px) {
+  html:not([lang="en"]) .menu a {
+    padding-inline: 12px;
+    font-size: 19px;
+  }
+}

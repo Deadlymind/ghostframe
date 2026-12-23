@@ -555,3 +555,16 @@ html:not([lang="en"]) .map-size span:nth-child(2) {
     justify-self: start;
   }
 }
+
+/* Longer words need the whole row between a tablet and a desktop: the buttons stand below them. */
+@media (min-width: 700px) and (max-width: 1120px) {
+  html:not([lang="en"]) .outcome-files li {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  html:not([lang="en"]) .outcome-files .btn {
+    grid-column: 1;
+    grid-row: auto;
+    justify-self: start;
+    margin-block-start: 8px;
+  }
+}
