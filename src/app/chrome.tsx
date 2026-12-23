@@ -27,7 +27,7 @@ function Frame({ children }: { children: React.ReactNode }) {
       <header className="top">
         <a href="/" translate="no" className="brand">
           <img src="/kit/icons/ghostframe.svg" alt="" width={32} height={32} />
-          {product.name}
+          <span>{product.name}</span>
         </a>
         <nav className="top-pages">{links.slice(1)}</nav>
         <div className="top-actions">

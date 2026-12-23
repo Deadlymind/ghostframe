@@ -32,6 +32,11 @@
   font-variation-settings: "SHRP" 100;
   text-decoration: none;
 }
+/* In other languages the links of the header may break anywhere (language.css). A name does not. */
+.brand span {
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
 .brand img {
   border-radius: 7px;
 }
@@ -78,6 +83,15 @@
 .lamp {
   position: relative;
 }
+/* language.css takes the height away from every button of the header that has words in it. */
+.top .lamp {
+  min-height: 40px;
+}
+@media (pointer: coarse) {
+  .top .lamp {
+    min-height: 44px;
+  }
+}
 .dark .lamp svg {
   color: var(--red);
   fill: var(--red);
@@ -112,7 +126,20 @@
 .top .top-menu {
   display: none;
 }
-@media (max-width: 860px) {
+/* The pages have longer names in other languages, and the button for the design needs room too. */
+@media (max-width: 1180px) {
+  html:not([lang="en"]) .top {
+    gap: 12px;
+  }
+  html:not([lang="en"]) .top-pages {
+    gap: 0;
+  }
+  html:not([lang="en"]) .top-pages a {
+    padding-inline: 6px;
+    font-size: 13px;
+  }
+}
+@media (max-width: 930px) {
   .top-pages {
     display: none;
   }
@@ -125,6 +152,21 @@
   }
   .top {
     min-height: 56px;
+  }
+}
+@media (max-width: 350px) {
+  .top,
+  html:not([lang="en"]) .top {
+    gap: 6px;
+    padding-inline: 10px 4px;
+  }
+  .brand {
+    gap: 7px;
+    font-size: 16px;
+  }
+  .brand img {
+    width: 28px;
+    height: 28px;
   }
 }
 .menu {

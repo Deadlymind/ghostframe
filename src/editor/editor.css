@@ -53,8 +53,12 @@
   font-weight: 500;
   line-height: 1.12;
   text-align: center;
-  overflow-wrap: break-word;
   transition: background-color 0.14s;
+}
+/* In other languages words may break anywhere (language.css). Here the column grows instead. */
+.tools .tool {
+  overflow-wrap: break-word;
+  hyphens: manual;
 }
 .tool:hover {
   background: color-mix(in srgb, var(--ink) 10%, transparent);
@@ -1092,7 +1096,7 @@ body:has(.editor .stage-opacity) .k-toasts {
   .panel:empty {
     min-height: 62svh;
   }
-  .tool {
+  .tools .tool {
     min-width: 60px;
     padding-inline: 7px;
     overflow-wrap: normal;
