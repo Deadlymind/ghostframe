@@ -177,7 +177,8 @@ test("keeps its words in one piece in every language", async ({ page }) => {
       // A page without the language button, such as one that is shown inside another
       if (!spoken) break;
       await calm(page);
-      for (const width of [360, 320]) {
+      // Two columns that share the line on a wider phone tear words that a single column on a small one keeps whole.
+      for (const width of [412, 390, 360, 320]) {
         await page.setViewportSize({ width, height: 800 });
         await page.waitForTimeout(90);
         const said = await torn(page);

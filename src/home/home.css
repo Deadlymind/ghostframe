@@ -449,6 +449,11 @@ html:not([lang="en"]) .hero-copy {
   flex-direction: column;
   width: 52px;
 }
+/* "Dimensione" is longer than "Size": outside English the name runs down beside the dots. */
+html:not([lang="en"]) .map-size span:nth-child(2) {
+  align-self: start;
+  writing-mode: vertical-rl;
+}
 .itself-words > .verdict {
   min-height: 4.6em;
 }
