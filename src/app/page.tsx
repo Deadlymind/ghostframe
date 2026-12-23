@@ -1,34 +1,21 @@
-import type { Metadata } from "next";
-import { Hero } from "@/home/Hero";
-import { Itself } from "@/home/Itself";
-import { Outcome } from "@/home/Outcome";
-import { Year } from "@/home/Year";
-import { product } from "./product";
-import "@/home/home.css";
-
-export const metadata: Metadata = { alternates: { canonical: "/" } };
-
-const about = {
-  "@context": "https://schema.org",
-  "@type": "WebApplication",
-  name: product.name,
-  url: product.url,
-  description: product.guide,
-  applicationCategory: "MultimediaApplication",
-  operatingSystem: "Any",
-  browserRequirements: "Requires JavaScript",
-  isAccessibleForFree: true,
-  offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
-};
-
-export default function Home() {
+import { Home } from "./pages";
+import { product as p } from "./product";
+export default function Page() {
   return (
     <>
-      <script type="application/ld+json">{JSON.stringify(about)}</script>
-      <Hero />
-      <Year />
-      <Itself />
-      <Outcome />
+      <script type="application/ld+json">
+        {JSON.stringify({
+          "@context": "https://schema.org",
+          "@type": "WebApplication",
+          name: p.name,
+          url: p.url,
+          description: p.headline,
+          applicationCategory: "UtilitiesApplication",
+          operatingSystem: "Any",
+          offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
+        })}
+      </script>
+      <Home />
     </>
   );
 }
