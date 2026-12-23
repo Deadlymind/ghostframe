@@ -1,6 +1,6 @@
 import { readdirSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { setDictionary } from "../i18n";
+import { isTranslated, plural, setDictionary, t, wordFor } from "../i18n";
 import { answers, appOf, apps, besidesOf, groups, kindsOf, originOf, takersOf } from "./apps";
 import { fromClassic, markOf } from "./classic";
 import { everyKey } from "./commands";
@@ -634,7 +634,9 @@ describe("a headline as large as its longest word allows", () => {
     }
   });
   it("stays readable: beyond that a word has to break after all", () => {
-    expect(sizeFor(40, 100, 1000)).toBe(22);
+    expect(sizeFor(24, 100, 1000)).toBe(13.2);
+    expect(sizeFor(30, 100, 1000, 40)).toBe(20);
+    expect(sizeFor(72, 100, 1000)).toBe(20);
   });
 });
 
@@ -650,5 +652,30 @@ describe("search", () => {
   it("does not mind accents", () => {
     expect(search("grosse")).toEqual([]);
     expect(search("andern")).toEqual(["Größe ändern"]);
+  });
+});
+
+describe("a translation that looks like an English text of the app", () => {
+  afterEach(() => setDictionary("en", {}));
+
+  it("is not translated once more", () => {
+    setDictionary("de", { Payment: "Rate", Rate: "Zins", "{count} payment": "{count} Rate", "{count} payments": "{count} Raten", Raten: "Zinsen", Off: "Aus" });
+    // Nobody has asked for it yet, so the page may still find the English word. The page's own asking does not count.
+    expect(wordFor("Payment")).toBe("Rate");
+    expect(isTranslated("Rate")).toBe(false);
+    expect(t("Payment")).toBe("Rate");
+    expect(isTranslated("Rate")).toBe(true);
+    expect(plural(2, "{count} payment", "{count} payments")).toBe("2 Raten");
+    expect(isTranslated("2 Raten")).toBe(true);
+    expect(t("Rate")).toBe("Zins");
+    expect(t("Off")).toBe("Aus");
+    expect(isTranslated("Zins") || isTranslated("Aus")).toBe(false);
+  });
+
+  it("is forgotten with the language", () => {
+    setDictionary("de", { Payment: "Rate", Rate: "Zins" });
+    t("Payment");
+    setDictionary("fr", { Payment: "Mensualité", Rate: "Taux" });
+    expect(isTranslated("Rate")).toBe(false);
   });
 });
