@@ -1306,6 +1306,18 @@ body:has(.editor .stage-opacity) .k-toasts {
     display: none;
   }
 }
+/* A phone on its side: half of the window for the picture, half for the settings. The button that saves waits at their end. */
+@media (max-width: 1023px) and (max-height: 480px) {
+  .table {
+    height: 48svh;
+  }
+  .preview-area {
+    height: 44svh;
+  }
+  .foot {
+    position: static;
+  }
+}
 @media (max-width: 859px) {
   .empty {
     min-height: calc(100svh - 56px);
